@@ -329,3 +329,80 @@ test("acid slides only out of a note that played", async ({ page }) => {
   expect(ev.length).toBeGreaterThan(0);
   for (const e of ev) expect(e.args[3]).toBe(false);
 });
+
+// ---------- Codex review follow-ups ----------
+test("house survives activations outside [-1, 1] (after Kick network)", async ({ page }) => {
+  await open(page);
+  const r = await page.evaluate(() => {
+    RK.applyGenre("house");
+    const out = [];
+    for (const v of [-1.8, 1.8]) {
+      const x = new Array(RK.N).fill(v); RK.setX(x);
+      try { out.push(RK.runTicks(16).length); } catch (e) { out.push(String(e)); }
+    }
+    return out;
+  });
+  for (const v of r) expect(typeof v).toBe("number");
+});
+
+test("playground hotwiring never puts one neuron in two rows", async ({ page }) => {
+  await open(page);
+  await page.selectOption("#size", "50");
+  await page.selectOption("#len", "3");
+  for (let i = 0; i < 40; i++) {
+    if (i % 2 === 0) await page.click("#unwireBtn");
+    await page.click("#wireBtn");
+    const r = await groupWiring(page);
+    const all = Object.values(r.groups).flat();
+    expect(new Set(all).size).toBe(all.length);
+    expect(r.bad).toEqual([]);
+  }
+});
+
+test("Play demo after Stop plays", async ({ page }) => {
+  await open(page);
+  await page.click("#tabGenres");
+  await page.click('[data-genre="techno"]');
+  await page.click("#genrePlay"); // stop
+  await expect(page.locator("#status")).toContainText("Paused");
+  await page.click("#demoBtn");
+  await expect(page.locator("#status")).toContainText("Sound on");
+  await expect(page.locator("#genrePlay")).toHaveText("Stop");
+});
+
+test("cancelling the demo keeps a key you are still holding", async ({ page }) => {
+  await open(page);
+  await page.click("#demoBtn");
+  await page.keyboard.down("x");
+  await page.click("#tabGenres"); // cancels the demo
+  expect(await page.evaluate(() => RK.held[RK.keys.indexOf("x")])).toBe(1);
+  await page.keyboard.up("x");
+});
+
+test("resizing away and back does not bring old Playground rings onto a new network", async ({ page }) => {
+  await open(page);
+  await page.click("#wireBtn");
+  await page.click("#tabGenres");
+  await page.selectOption("#size", "50");
+  await page.selectOption("#size", "200");
+  await page.click("#tabPlayground");
+  expect(await page.evaluate(() => RK.loops.length)).toBe(0);
+});
+
+test("a tab round trip keeps how Playground keys push", async ({ page }) => {
+  await open(page);
+  const w = () => page.evaluate(() => [..."qaz"].map(k => RK.tapGroups()[{ q: "drums", a: "lead", z: "bass" }[k]].map(n => RK.inputWeight(k, n))));
+  const before = await w();
+  await page.click("#tabGenres"); await page.click("#tabPlayground");
+  expect(await w()).toEqual(before);
+});
+
+test("acid plays without cancelAndHoldAtTime (Firefox path)", async ({ page }) => {
+  await page.addInitScript(() => { delete AudioParam.prototype.cancelAndHoldAtTime; });
+  const errors = await open(page);
+  await page.click("#tabGenres");
+  await page.click('[data-genre="acid"]');
+  await page.evaluate(() => { RK.G.taps.R.forEach(n => { RK.x[n] = 0.9; }); });
+  await page.waitForTimeout(1500);
+  expect(errors.filter(e => !/fonts\.(googleapis|gstatic)/.test(e))).toEqual([]);
+});
