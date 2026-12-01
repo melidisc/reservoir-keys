@@ -131,29 +131,32 @@ const PHRYG = [0, 1, 3, 5, 7, 8, 10], MINOR7 = [0, 2, 3, 5, 7, 8, 10];
 // deterministic pseudo-random activations in [-1, 1]
 const fillX = (N, seed = 1) => Array.from({ length: N }, (_, i) => Math.sin(i * 12.9898 + seed * 78.233) * 0.9);
 
-async function ticks(page, id, { x, energy = 0.5, n = 64, set = {} } = {}) {
-  return page.evaluate(({ id, x, energy, n, set }) => {
-    RK.applyGenre(id); RK.G.energy = energy;
+// apply: false reuses the current genre's neurons, so two runs differ only in what `set` changes
+async function ticks(page, id, { x, energy = 0.5, n = 64, set = {}, apply = true } = {}) {
+  return page.evaluate(({ id, x, energy, n, set, apply }) => {
+    if (apply) RK.applyGenre(id);
+    RK.G.energy = energy;
     const arr = x ?? new Array(RK.N).fill(0);
     for (const [lab, vals] of Object.entries(set)) RK.G.taps[lab].forEach((node, i) => { arr[node] = vals[i % vals.length]; });
     RK.setX(arr);
     return { ev: RK.runTicks(n, 0.125), N: RK.N };
-  }, { id, x, energy, n, set });
+  }, { id, x, energy, n, set, apply });
 }
 
 test("acid line follows network", async ({ page }) => {
   await open(page);
   const x = fillX(200);
-  const { ev } = await ticks(page, "acid", { x });
+  const R = [0.9, -0.9, 0.9, 0.9]; // gate neurons: step 1 of every 4 rests
+  const { ev } = await ticks(page, "acid", { x, set: { R } });
   const acid = ev.filter(e => e.v === "acid");
-  expect(acid.length).toBeGreaterThan(0);
+  expect(acid.map(e => e.s16)).toEqual(range(64, s => s % 4 !== 1));
   for (const e of acid) expect(MINOR7).toContain(((e.args[1] - 33) % 12 + 12) % 12);
   expect(at(ev, "kick")).toEqual(range(64, s => s % 4 === 0));
-  const moved = (await ticks(page, "acid", { x, set: { N: [0.9, -0.9, 0.3, -0.3] } })).ev.filter(e => e.v === "acid").map(e => e.args[1]);
+  const moved = (await ticks(page, "acid", { x, set: { R, N: [0.9, -0.9, 0.3, -0.3] }, apply: false })).ev.filter(e => e.v === "acid").map(e => e.args[1]);
   expect(moved).not.toEqual(acid.map(e => e.args[1]));
   // accent opens the filter further on the same step
-  const up = (await ticks(page, "acid", { x, set: { A: [0.95], R: [0.9] } })).ev.filter(e => e.v === "acid");
-  const down = (await ticks(page, "acid", { x, set: { A: [-0.95], R: [0.9] } })).ev.filter(e => e.v === "acid");
+  const up = (await ticks(page, "acid", { x, set: { A: [0.95], R: [0.9] }, apply: false })).ev.filter(e => e.v === "acid");
+  const down = (await ticks(page, "acid", { x, set: { A: [-0.95], R: [0.9] }, apply: false })).ev.filter(e => e.v === "acid");
   expect(up.every(e => e.args[2] === true)).toBe(true);
   expect(down.every(e => e.args[2] === false)).toBe(true);
   for (const e of up) { const d = down.find(o => o.s16 === e.s16); if (d) expect(e.args[4]).toBeGreaterThan(d.args[4]); }
@@ -174,7 +177,7 @@ test("house swing", async ({ page }) => {
 
 test("goa rolling bass", async ({ page }) => {
   await open(page);
-  const { ev } = await ticks(page, "goa", { x: fillX(200), energy: 1 });
+  const { ev } = await ticks(page, "goa", { x: fillX(200), energy: 1, set: { G: [0.9] } }); // gate neuron open
   expect(at(ev, "bass")).toEqual(range(64, s => s % 4 !== 0));
   expect(at(ev, "kick")).toEqual(range(64, s => s % 4 === 0));
   const lead = ev.filter(e => e.v === "saw");
@@ -190,8 +193,10 @@ for (const id of Object.keys(NETWORK_VOICES)) {
     for (const energy of [0, 1]) {
       const { ev } = await ticks(page, id, { x: fillX(200, 3), energy });
       for (const e of ev) for (const a of e.args.flat()) if (typeof a === "number") expect(Number.isFinite(a)).toBe(true);
-      if (energy === 1) expect(ev.some(e => NETWORK_VOICES[id].includes(e.v))).toBe(true);
     }
+    // a mildly active network at full energy must let the network's voices through
+    const { ev } = await ticks(page, id, { x: new Array(200).fill(0.3), energy: 1 });
+    expect(ev.some(e => NETWORK_VOICES[id].includes(e.v))).toBe(true);
   });
 }
 
