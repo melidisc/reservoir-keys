@@ -47,3 +47,31 @@ test("playground tick matches original rules", async ({ page }) => {
   expect(of("bass").map(e => e.s16)).toEqual([0, 4, 8, 12]);
   for (const e of of("bass")) expect(e.args[1]).toBe(46);
 });
+
+test("tabs switch panels", async ({ page }) => {
+  await open(page);
+  await expect(page.locator("#ctlPlayground")).toBeVisible();
+  await expect(page.locator("#ctlGenres")).toBeHidden();
+  await page.click("#tabGenres");
+  await expect(page.locator("#ctlGenres")).toBeVisible();
+  await expect(page.locator("#ctlPlayground")).toBeHidden();
+  await expect(page.locator("#tabGenres")).toHaveAttribute("aria-selected", "true");
+  await page.click("#tabPlayground");
+  await expect(page.locator("#ctlPlayground")).toBeVisible();
+});
+
+test("playground restored after genres", async ({ page }) => {
+  await open(page);
+  await page.fill("#rho", "1.1"); await page.dispatchEvent("#rho", "input");
+  await page.click("#wireBtn");
+  const before = await page.evaluate(() => RK.loops.map(l => [l.kind, [...l.nodes]]));
+  await page.click("#tabGenres");
+  await page.evaluate(() => { RK.P.rho = 0.7; RK.P.leak = 0.9; RK.loops.length = 0; });
+  await page.click("#tabPlayground");
+  const after = await page.evaluate(() => ({ rho: RK.P.rho, leak: RK.P.leak, loops: RK.loops.map(l => [l.kind, [...l.nodes]]), id: RK.active.id }));
+  expect(after.rho).toBe(1.1);
+  expect(after.leak).toBe(0.3);
+  expect(after.loops).toEqual(before);
+  expect(after.id).toBe("playground");
+  await expect(page.locator("#rho")).toHaveValue("1.1");
+});

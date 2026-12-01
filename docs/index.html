@@ -82,6 +82,13 @@ select { width: 100%; padding: 7px 8px; border-radius: 8px; border: 1px solid va
 .chip { font-size: 0.7rem; padding: 1px 7px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); flex-shrink: 0; white-space: nowrap; align-self: start; }
 .chip.osc { color: var(--pos); border-color: var(--pos); }
 .chip.latch { color: var(--neg); border-color: var(--neg); }
+.tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--line); padding-bottom: 10px; }
+.tab { border: 1px solid var(--line); background: var(--bg); color: var(--muted); border-radius: 8px; padding: 6px 14px; font-weight: 600; cursor: pointer; }
+.tab:hover { border-color: var(--accent); color: var(--ink); }
+.tab[aria-selected="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tabpanel { display: grid; gap: 12px; align-content: start; min-width: 0; }
+.tabpanel[hidden] { display: none; }
 hr { border: 0; border-top: 1px solid var(--line); margin: 2px 0; width: 100%; }
 .keys { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 8px; }
 @media (max-width: 560px) { .keys { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
@@ -140,13 +147,18 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 2px 0; width: 100%; }
         <span><span class="sw" style="background:var(--neg)"></span>negative</span>
         <span><span class="sw" style="border:2px solid var(--ink)"></span>wired into a ring</span>
         <span>ripples = change in activation</span>
-        <span>D · L · B = node feeding drums, lead, bass</span>
+        <span>letters = neurons the current sound is listening to (D drums, L lead, B bass)</span>
       </div>
       <div class="row"><span class="label">Last 4 seconds</span><span class="legend"><span><span class="sw" style="background:var(--pos)"></span>mean |activation|</span><span><span class="sw" style="background:var(--neg)"></span>first ring node</span></span></div>
       <canvas id="trace" aria-label="Energy over time"></canvas>
     </section>
 
     <section class="panel" aria-label="Controls">
+      <div class="tabs" role="tablist" aria-label="Mode">
+        <button class="tab" role="tab" id="tabPlayground" aria-controls="ctlPlayground" aria-selected="true">Playground</button>
+        <button class="tab" role="tab" id="tabGenres" aria-controls="ctlGenres" aria-selected="false">Genres</button>
+      </div>
+      <div class="tabpanel" role="tabpanel" id="ctlPlayground" aria-labelledby="tabPlayground">
       <div class="ctl">
         <label class="label" for="size">Reservoir size</label>
         <select id="size">
@@ -218,6 +230,10 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 2px 0; width: 100%; }
         <button class="btn" id="unwireBtn">Unwire all</button>
       </div>
       <ul class="rings" id="rings"><li class="hint">No rings yet. Echoes fade about two seconds after you let go.</li></ul>
+      </div>
+      <div class="tabpanel" role="tabpanel" id="ctlGenres" aria-labelledby="tabGenres" hidden>
+        <p class="hint">Genres are coming here.</p>
+      </div>
     </section>
   </div>
 
@@ -367,17 +383,19 @@ sardine
 
   function pickNodes(n) { const s = new Set(); while (s.size < Math.min(n, N)) s.add(Math.floor(rand() * N)); return [...s]; }
 
-  function hotwire(kind, len) {
+  function hotwire(kind, len, retap = true) {
     const nodes = pickNodes(len);
     for (let q = 0; q < len; q++) { const a = nodes[q], b = nodes[(q + 1) % len]; hot[b * N + a] += GAIN; }
     if (kind === "osc") hot[nodes[0] * N + nodes[len - 1]] *= -1;
     loops.push({ kind, nodes });
     rebuild();
+    if (!retap) { renderRings(); return nodes; }
     const all = loops.flatMap(l => l.nodes);
     taps.drums = all.slice(0, 3); while (taps.drums.length < 3) taps.drums.push(pickNodes(1)[0]);
     taps.lead = all.length >= 5 ? all.slice(3, 5) : all.slice(0, 2);
     kick(0.5);
     renderRings();
+    return nodes;
   }
   function unwire() { hot.fill(0); loops.length = 0; rebuild(); renderRings(); }
   function kick(amt = 1) { for (let i = 0; i < N; i++) x[i] += amt * randn(); }
@@ -544,6 +562,32 @@ sardine
       `<li><span class="chip ${l.kind}">${l.kind === "osc" ? "oscillator" : "latch"}</span><span class="mono">ring ${i + 1}: ${l.nodes.join(" → ")} → ${l.nodes[0]}</span></li>`).join("");
   }
 
+  // ---------- tabs: Playground keeps its own settings while you visit Genres ----------
+  const tabEls = { playground: document.getElementById("tabPlayground"), genres: document.getElementById("tabGenres") };
+  const panelEls = { playground: document.getElementById("ctlPlayground"), genres: document.getElementById("ctlGenres") };
+  let tab = "playground", saved = null;
+  function setInput(id, v) { const el = document.getElementById(id); el.value = String(v); el.dispatchEvent(new Event("input")); }
+  function savePlayground() {
+    saved = { N, rho: P.rho, leak: P.leak, bpm: P.bpm, thr: P.thr, hot: hot.slice(),
+      loops: loops.map(l => ({ kind: l.kind, nodes: [...l.nodes] })),
+      taps: { drums: [...taps.drums], lead: [...taps.lead], bass: taps.bass } };
+  }
+  function restorePlayground() {
+    active = recipes.playground;
+    if (!saved || saved.N !== N) { unwire(); taps = { drums: pickNodes(3), lead: pickNodes(2), bass: pickNodes(1)[0] }; return; }
+    setInput("rho", saved.rho); setInput("leak", saved.leak); setInput("bpm", saved.bpm); setInput("thr", saved.thr);
+    hot.set(saved.hot); loops.length = 0; loops.push(...saved.loops); taps = saved.taps;
+    rebuild(); renderRings();
+  }
+  function setTab(name) {
+    if (name === tab) return;
+    if (name === "genres") savePlayground(); else restorePlayground();
+    tab = name;
+    for (const k of Object.keys(tabEls)) { tabEls[k].setAttribute("aria-selected", String(k === name)); panelEls[k].hidden = k !== name; }
+  }
+  tabEls.playground.addEventListener("click", () => setTab("playground"));
+  tabEls.genres.addEventListener("click", () => setTab("genres"));
+
   // ---------- demo ----------
   const demoBtn = document.getElementById("demoBtn"); let demoTimers = [];
   demoBtn.addEventListener("click", () => {
@@ -676,7 +720,7 @@ sardine
     return new Proxy({}, { get: (_, name) => rec(name) });
   }
   window.RK = {
-    recipes, P, loops, on,
+    recipes, P, loops, on, setTab,
     get active() { return active; }, get x() { return x; }, get N() { return N; }, get taps() { return taps; },
     setX(arr) { for (let i = 0; i < N; i++) x[i] = arr[i]; },
     runTicks(n, sixteenth = 60 / P.bpm / 4) {

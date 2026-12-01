@@ -3,5 +3,5 @@ export default defineConfig({
   testDir: ".",
   testMatch: "*.spec.mjs",
   reporter: "line",
-  use: { headless: true, channel: "chrome" }, // use the installed Google Chrome, no browser download
+  use: { headless: true, channel: "chrome", actionTimeout: 5000 }, expect: { timeout: 3000 }, // use the installed Google Chrome, no browser download
 });
