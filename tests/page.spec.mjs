@@ -75,3 +75,54 @@ test("playground restored after genres", async ({ page }) => {
   expect(after.id).toBe("playground");
   await expect(page.locator("#rho")).toHaveValue("1.1");
 });
+
+// ---------- genres ----------
+const at = (ev, v) => ev.filter(e => e.v === v).map(e => e.s16);
+const range = (n, f) => [...Array(n).keys()].filter(f);
+
+test("genre applies settings", async ({ page }) => {
+  await open(page);
+  await page.click("#tabGenres");
+  await page.click('[data-genre="techno"]');
+  const s = await page.evaluate(() => ({ bpm: RK.P.bpm, leak: RK.P.leak, rho: RK.P.rho, id: RK.active.id, rings: RK.loops.length }));
+  expect(s).toEqual({ bpm: 132, leak: 0.08, rho: 0.98, id: "techno", rings: 1 });
+  await expect(page.locator("#genreControls li")).not.toHaveCount(0);
+});
+
+test("techno keeps kick with dead network", async ({ page }) => {
+  await open(page);
+  const ev = await page.evaluate(() => { RK.applyGenre("techno"); RK.setX(new Array(RK.N).fill(0)); return RK.runTicks(64); });
+  expect(at(ev, "kick")).toEqual(range(64, s => s % 4 === 0));
+  expect(at(ev, "openHat")).toEqual(range(64, s => s % 4 === 2));
+});
+
+test("techno network moves hats", async ({ page }) => {
+  await open(page);
+  const count = v => page.evaluate(v => {
+    RK.applyGenre("techno");
+    const x = new Array(RK.N).fill(0); x[RK.G.taps.H[0]] = v; RK.setX(x);
+    return RK.runTicks(64).filter(e => e.v === "hat").length;
+  }, v);
+  const hi = await count(0.8), lo = await count(-0.8);
+  expect(hi).toBeGreaterThan(lo);
+});
+
+test("resize while genre active", async ({ page }) => {
+  await open(page);
+  const r = await page.evaluate(() => {
+    RK.applyGenre("techno");
+    const el = document.getElementById("size"); el.value = "50"; el.dispatchEvent(new Event("change"));
+    return { id: RK.active.id, N: RK.N, nodes: Object.values(RK.G.taps).flat() };
+  });
+  expect(r.id).toBe("techno");
+  expect(r.N).toBe(50);
+  for (const n of r.nodes) expect(n).toBeLessThan(50);
+});
+
+test("genre before audio", async ({ page }) => {
+  await open(page);
+  await page.click("#tabGenres");
+  await page.click('[data-genre="techno"]');
+  await page.click("#genrePlay");
+  await expect(page.locator("#status")).toHaveClass(/on/);
+});

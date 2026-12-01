@@ -89,6 +89,14 @@ select { width: 100%; padding: 7px 8px; border-radius: 8px; border: 1px solid va
 .tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .tabpanel { display: grid; gap: 12px; align-content: start; min-width: 0; }
 .tabpanel[hidden] { display: none; }
+.genres { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+@media (max-width: 420px) { .genres { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.gbtn { border: 1px solid var(--line); background: var(--bg); color: var(--ink); border-radius: 8px; padding: 10px 6px; font-weight: 600; cursor: pointer; font-family: var(--font-display); font-size: 1rem; }
+.gbtn:hover { border-color: var(--accent); }
+.gbtn[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.gbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.glist { margin: 4px 0 0; padding-left: 1.1em; display: grid; gap: 2px; font-size: 0.84rem; }
+.blurb { margin: 0; }
 hr { border: 0; border-top: 1px solid var(--line); margin: 2px 0; width: 100%; }
 .keys { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 8px; }
 @media (max-width: 560px) { .keys { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
@@ -232,7 +240,28 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 2px 0; width: 100%; }
       <ul class="rings" id="rings"><li class="hint">No rings yet. Echoes fade about two seconds after you let go.</li></ul>
       </div>
       <div class="tabpanel" role="tabpanel" id="ctlGenres" aria-labelledby="tabGenres" hidden>
-        <p class="hint">Genres are coming here.</p>
+        <div class="ctl"><span class="label">Genre</span><div class="genres" id="genreBtns"></div></div>
+        <p class="blurb" id="genreBlurb"></p>
+        <div class="split">
+          <div><span class="label">Always plays</span><ul class="glist" id="genreFixed"></ul></div>
+          <div><span class="label">The network controls</span><ul class="glist" id="genreControls"></ul></div>
+        </div>
+        <div class="split">
+          <div class="ctl">
+            <div class="row"><label class="label" for="gBpm">Tempo</label><span class="mono" id="gBpmV"></span></div>
+            <input type="range" id="gBpm" min="120" max="150" step="1" value="132">
+          </div>
+          <div class="ctl">
+            <div class="row"><label class="label" for="gEnergy">Energy</label><span class="mono" id="gEnergyV"></span></div>
+            <input type="range" id="gEnergy" min="0" max="1" step="0.01" value="0.5">
+          </div>
+        </div>
+        <p class="hint">Energy sets how freely the network may act: higher means busier patterns, wider filters and more notes.</p>
+        <div class="btnrow">
+          <button class="btn primary" id="genrePlay">Play</button>
+          <button class="btn" id="genreKick">Kick network</button>
+        </div>
+        <p class="hint">Hold Q to P to push the network and hear the groove change. The letters on the water show which neurons this genre listens to.</p>
       </div>
     </section>
   </div>
@@ -418,8 +447,8 @@ sardine
   let ctx = null, master, verbSend, nextTime = 0, step16 = 0, noiseBuf;
   const statusEl = document.getElementById("status"), audioBtn = document.getElementById("audioBtn");
   const mtof = m => 440 * Math.pow(2, (m - 69) / 12);
-  function toNote(v, root, span) {
-    const sc = P.scale; const t = Math.min(0.999, Math.max(0, (v + 1) / 2));
+  function toNote(v, root, span, sc = P.scale) {
+    const t = Math.min(0.999, Math.max(0, (v + 1) / 2));
     const deg = Math.floor(t * span);
     return root + 12 * Math.floor(deg / sc.length) + sc[deg % sc.length];
   }
@@ -466,11 +495,33 @@ sardine
     f.connect(g); g.connect(master);
     const s = ctx.createGain(); s.gain.value = room; g.connect(s); s.connect(verbSend);
   }
-  function bass(t, note, dur) {
+  function bass(t, note, dur, cutoff = 900) {
     const o = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain();
     o.type = "sawtooth"; o.frequency.value = mtof(note);
-    f.type = "lowpass"; f.frequency.setValueAtTime(900, t); f.frequency.exponentialRampToValueAtTime(180, t + dur); f.Q.value = 6;
+    f.type = "lowpass"; f.frequency.setValueAtTime(cutoff, t); f.frequency.exponentialRampToValueAtTime(180, t + dur); f.Q.value = 6;
     env(g, t, 0.01, 0.32, dur); o.connect(f); f.connect(g); g.connect(master); o.start(t); o.stop(t + dur + 0.05);
+  }
+  function openHat(t, amp) { noiseHit(t, amp * 0.3, 6500, 0.22, false); }
+  function clap(t, amp) {
+    const a = Math.max(0.001, amp * 0.6);
+    const s = ctx.createBufferSource(); s.buffer = noiseBuf;
+    const f = ctx.createBiquadFilter(); f.type = "bandpass"; f.frequency.value = 1500; f.Q.value = 1.2;
+    const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t);
+    for (const d of [0, 0.012, 0.024]) { g.gain.setValueAtTime(a, t + d); g.gain.exponentialRampToValueAtTime(a * 0.1, t + d + 0.01); }
+    g.gain.setValueAtTime(a, t + 0.036); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
+    s.connect(f); f.connect(g); g.connect(master); g.connect(verbSend);
+    s.start(t, Math.random() * 0.5); s.stop(t + 0.3);
+  }
+  function stab(t, notes, cutoff, res, dur) {
+    const f = ctx.createBiquadFilter(); f.type = "lowpass"; f.Q.value = res;
+    f.frequency.setValueAtTime(cutoff, t); f.frequency.exponentialRampToValueAtTime(Math.max(120, cutoff * 0.35), t + dur);
+    const g = ctx.createGain(); env(g, t, 0.004, 0.11, dur);
+    for (const n of notes) for (const det of [-8, 8]) {
+      const o = ctx.createOscillator(); o.type = "sawtooth"; o.frequency.value = mtof(n); o.detune.value = det;
+      o.connect(f); o.start(t); o.stop(t + dur + 0.05);
+    }
+    f.connect(g); g.connect(master);
+    const sd = ctx.createGain(); sd.gain.value = 0.3; g.connect(sd); sd.connect(verbSend);
   }
   const on = { drums: true, lead: true, bass: true };
 
@@ -482,8 +533,15 @@ sardine
     snare: (t, amp) => snare(t, amp),
     hat: (t, amp) => noiseHit(t, amp * 0.35, 7000, 0.05, false),
     lead: (t, note, bright, room) => lead(t, note, bright, room),
-    bass: (t, note, dur) => bass(t, note, dur),
+    bass: (t, note, dur, cutoff) => bass(t, note, dur, cutoff),
+    openHat: (t, amp) => openHat(t, amp),
+    clap: (t, amp) => clap(t, amp),
+    stab: (t, notes, cutoff, res, dur) => stab(t, notes, cutoff, res, dur),
   };
+  const MINOR = [0, 2, 3, 5, 7, 8, 10];
+  // G: what the active genre listens to. taps maps a label to neuron indexes; energy is 0..1.
+  const G = { taps: {}, energy: 0.5 };
+  const tap = lab => x[G.taps[lab][0]];
   const recipes = {
     // the open sandbox: the network decides everything
     playground: {
@@ -500,13 +558,39 @@ sardine
           V.bass(t, toNote(x[taps.bass], 36, 5), sixteenth * 3.5);
       },
     },
+
+    // Genre recipes: a fixed backbone, plus the knobs the network turns.
+    // tapSpec: label -> "ring" (a hotwired, rhythmic neuron) or "free" (an ordinary one).
+    techno: {
+      id: "techno", name: "Techno",
+      blurb: "Hypnotic and repetitive. The kick never stops, and a very slow network opens and closes the filter over many bars, so you feel the change more than you hear it.",
+      fixed: ["Kick on every beat", "Open hi-hat between the beats", "Rumbling bass after each kick"],
+      controls: ["How busy the closed hi-hats are (H)", "A slow filter sweep on bass and stabs (F)", "When a chord stab plays, and its chord (S)", "Claps on beats 2 and 4 (P)"],
+      bpm: [128, 132, 136], rho: 0.98, leak: 0.08, rings: [["osc", 9]],
+      tapSpec: { H: "ring", S: "ring", P: "ring", F: "free" },
+      tick(t, s, six, V, G) {
+        const E = G.energy;
+        const cut = 160 + 2400 * Math.pow((tap("F") + 1) / 2, 2) * (0.5 + E);
+        if (s % 4 === 0) V.kick(t, 1);
+        if (s % 4 === 2) V.openHat(t, 0.7);
+        if (s % 4 === 2 || s % 4 === 3) V.bass(t, 33, six * 0.9, Math.min(cut, 1400));
+        const h = tap("H") - (s % 2 ? 0.15 : 0);
+        if (h > 0.35 - 0.3 * E) V.hat(t, Math.min(1, 0.4 + 0.5 * h));
+        if (s % 8 === 4 && tap("P") > 0.3 - 0.25 * E) V.clap(t, 0.8);
+        const st = tap("S");
+        if ((s % 16 === 3 || s % 16 === 10) && Math.abs(st) > 0.45 - 0.3 * E) {
+          const n = toNote(st, 45, 7, MINOR);
+          V.stab(t, [n, n + 3, n + 7], cut * 1.6, 9, six * 1.5);
+        }
+      },
+    },
   };
-  let active = recipes.playground;
+  let active = recipes.playground, muted = false;
 
   function schedule() {
     const sixteenth = 60 / P.bpm / 4;
     while (nextTime < ctx.currentTime + 0.1) {
-      active.tick(nextTime, step16, sixteenth, voices);
+      if (!muted) active.tick(nextTime, step16, sixteenth, voices, G);
       nextTime += sixteenth; step16++;
     }
   }
@@ -573,7 +657,7 @@ sardine
       taps: { drums: [...taps.drums], lead: [...taps.lead], bass: taps.bass } };
   }
   function restorePlayground() {
-    active = recipes.playground;
+    active = recipes.playground; muted = false;
     if (!saved || saved.N !== N) { unwire(); taps = { drums: pickNodes(3), lead: pickNodes(2), bass: pickNodes(1)[0] }; return; }
     setInput("rho", saved.rho); setInput("leak", saved.leak); setInput("bpm", saved.bpm); setInput("thr", saved.thr);
     hot.set(saved.hot); loops.length = 0; loops.push(...saved.loops); taps = saved.taps;
@@ -583,10 +667,56 @@ sardine
     if (name === tab) return;
     if (name === "genres") savePlayground(); else restorePlayground();
     tab = name;
+    if (name === "genres") applyGenre(genreId);
     for (const k of Object.keys(tabEls)) { tabEls[k].setAttribute("aria-selected", String(k === name)); panelEls[k].hidden = k !== name; }
   }
   tabEls.playground.addEventListener("click", () => setTab("playground"));
   tabEls.genres.addEventListener("click", () => setTab("genres"));
+
+  // ---------- genres ----------
+  const genreIds = Object.keys(recipes).filter(k => recipes[k].tapSpec);
+  let genreId = genreIds[0];
+  const gEls = { btns: document.getElementById("genreBtns"), blurb: document.getElementById("genreBlurb"), fixed: document.getElementById("genreFixed"),
+    controls: document.getElementById("genreControls"), bpm: document.getElementById("gBpm"), bpmV: document.getElementById("gBpmV"),
+    energy: document.getElementById("gEnergy"), energyV: document.getElementById("gEnergyV"), play: document.getElementById("genrePlay") };
+  gEls.btns.innerHTML = genreIds.map(id => `<button class="gbtn" type="button" data-genre="${id}" aria-pressed="false">${recipes[id].name}</button>`).join("");
+  gEls.btns.addEventListener("click", e => {
+    const b = e.target.closest("[data-genre]"); if (!b) return;
+    startAudio(); muted = false; applyGenre(b.dataset.genre);
+  });
+  function applyGenre(id) {
+    const r = recipes[id]; genreId = id; active = r;
+    P.rho = r.rho; P.leak = r.leak; P.bpm = r.bpm[1];
+    unwire();
+    const ringNodes = r.rings.flatMap(([kind, len]) => hotwire(kind, len, false));
+    const used = new Set(); let ri = 0;
+    G.taps = {};
+    for (const [lab, src] of Object.entries(r.tapSpec)) {
+      let n;
+      if (src === "ring" && ri < ringNodes.length) n = ringNodes[ri++];
+      else do n = Math.floor(rand() * N); while (used.has(n) || ringNodes.includes(n));
+      used.add(n); G.taps[lab] = [n];
+    }
+    kick(0.5); step16 = 0;
+    renderGenre();
+  }
+  function renderGenre() {
+    const r = recipes[genreId];
+    for (const b of gEls.btns.children) b.setAttribute("aria-pressed", String(b.dataset.genre === genreId));
+    gEls.blurb.textContent = r.blurb;
+    gEls.fixed.innerHTML = r.fixed.map(t => `<li>${t}</li>`).join("");
+    gEls.controls.innerHTML = r.controls.map(t => `<li>${t}</li>`).join("");
+    gEls.bpm.min = r.bpm[0]; gEls.bpm.max = r.bpm[2]; gEls.bpm.value = P.bpm; gEls.bpmV.textContent = P.bpm + " bpm";
+    gEls.play.textContent = ctx && !muted ? "Stop" : "Play";
+  }
+  gEls.bpm.addEventListener("input", () => { P.bpm = parseFloat(gEls.bpm.value); gEls.bpmV.textContent = P.bpm + " bpm"; });
+  const updEnergy = () => { G.energy = parseFloat(gEls.energy.value); gEls.energyV.textContent = G.energy.toFixed(2); };
+  gEls.energy.addEventListener("input", updEnergy); updEnergy();
+  gEls.play.addEventListener("click", () => {
+    if (!ctx || muted) { startAudio(); muted = false; } else muted = true;
+    renderGenre();
+  });
+  document.getElementById("genreKick").addEventListener("click", () => { startAudio(); kick(1); });
 
   // ---------- demo ----------
   const demoBtn = document.getElementById("demoBtn"); let demoTimers = [];
@@ -683,7 +813,9 @@ sardine
     g.setLineDash([]);
     // neurons
     const ringSet = new Set(loops.flatMap(l => l.nodes));
-    const tapLabel = new Map(); taps.drums.forEach(n => tapLabel.set(n, "D")); taps.lead.forEach(n => tapLabel.set(n, "L")); tapLabel.set(taps.bass, "B");
+    const tapLabel = new Map();
+    if (active.tapSpec) for (const [lab, nodes] of Object.entries(G.taps)) nodes.forEach(n => tapLabel.set(n, lab));
+    else { taps.drums.forEach(n => tapLabel.set(n, "D")); taps.lead.forEach(n => tapLabel.set(n, "L")); tapLabel.set(taps.bass, "B"); }
     const r0 = Math.max(1.6, PW / 260 * Math.sqrt(200 / N));
     g.font = `600 ${Math.round(r0 * 2.6)}px "IBM Plex Mono", monospace`; g.textAlign = "left"; g.textBaseline = "middle";
     for (let i = 0; i < N; i++) {
@@ -711,6 +843,7 @@ sardine
     requestAnimationFrame(draw);
   }
   onBuild.push(layout, renderRings, () => { hist.length = 0; hCur.fill(0); hPrev.fill(0); sizeEl.value = String(N); });
+  onBuild.push(() => { if (active && active.tapSpec) applyGenre(active.id); });
   build(200);
   requestAnimationFrame(draw);
 
@@ -720,12 +853,12 @@ sardine
     return new Proxy({}, { get: (_, name) => rec(name) });
   }
   window.RK = {
-    recipes, P, loops, on, setTab,
+    recipes, P, loops, on, setTab, applyGenre, G,
     get active() { return active; }, get x() { return x; }, get N() { return N; }, get taps() { return taps; },
     setX(arr) { for (let i = 0; i < N; i++) x[i] = arr[i]; },
     runTicks(n, sixteenth = 60 / P.bpm / 4) {
       const events = [], ref = { s16: 0 }, V = recorder(events, ref);
-      for (let s = 0; s < n; s++) { ref.s16 = s; active.tick(s * sixteenth, s, sixteenth, V); }
+      for (let s = 0; s < n; s++) { ref.s16 = s; active.tick(s * sixteenth, s, sixteenth, V, G); }
       return events;
     },
   };
