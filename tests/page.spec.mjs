@@ -126,3 +126,82 @@ test("genre before audio", async ({ page }) => {
   await page.click("#genrePlay");
   await expect(page.locator("#status")).toHaveClass(/on/);
 });
+
+const PHRYG = [0, 1, 3, 5, 7, 8, 10], MINOR7 = [0, 2, 3, 5, 7, 8, 10];
+// deterministic pseudo-random activations in [-1, 1]
+const fillX = (N, seed = 1) => Array.from({ length: N }, (_, i) => Math.sin(i * 12.9898 + seed * 78.233) * 0.9);
+
+async function ticks(page, id, { x, energy = 0.5, n = 64, set = {} } = {}) {
+  return page.evaluate(({ id, x, energy, n, set }) => {
+    RK.applyGenre(id); RK.G.energy = energy;
+    const arr = x ?? new Array(RK.N).fill(0);
+    for (const [lab, vals] of Object.entries(set)) RK.G.taps[lab].forEach((node, i) => { arr[node] = vals[i % vals.length]; });
+    RK.setX(arr);
+    return { ev: RK.runTicks(n, 0.125), N: RK.N };
+  }, { id, x, energy, n, set });
+}
+
+test("acid line follows network", async ({ page }) => {
+  await open(page);
+  const x = fillX(200);
+  const { ev } = await ticks(page, "acid", { x });
+  const acid = ev.filter(e => e.v === "acid");
+  expect(acid.length).toBeGreaterThan(0);
+  for (const e of acid) expect(MINOR7).toContain(((e.args[1] - 33) % 12 + 12) % 12);
+  expect(at(ev, "kick")).toEqual(range(64, s => s % 4 === 0));
+  const moved = (await ticks(page, "acid", { x, set: { N: [0.9, -0.9, 0.3, -0.3] } })).ev.filter(e => e.v === "acid").map(e => e.args[1]);
+  expect(moved).not.toEqual(acid.map(e => e.args[1]));
+  // accent opens the filter further on the same step
+  const up = (await ticks(page, "acid", { x, set: { A: [0.95], R: [0.9] } })).ev.filter(e => e.v === "acid");
+  const down = (await ticks(page, "acid", { x, set: { A: [-0.95], R: [0.9] } })).ev.filter(e => e.v === "acid");
+  expect(up.every(e => e.args[2] === true)).toBe(true);
+  expect(down.every(e => e.args[2] === false)).toBe(true);
+  for (const e of up) { const d = down.find(o => o.s16 === e.s16); if (d) expect(e.args[4]).toBeGreaterThan(d.args[4]); }
+});
+
+test("house swing", async ({ page }) => {
+  await open(page);
+  const { ev } = await ticks(page, "house", { x: fillX(200) });
+  const shaker = ev.filter(e => e.v === "hat");
+  expect(shaker.length).toBe(64);
+  for (const e of shaker) {
+    const due = e.s16 * 0.125 + (e.s16 % 2 ? 0.16 * 0.125 : 0);
+    expect(Math.abs(e.args[0] - due)).toBeLessThan(1e-9);
+  }
+  expect(at(ev, "kick")).toEqual(range(64, s => s % 4 === 0));
+  expect(at(ev, "clap")).toEqual(range(64, s => s % 16 === 4 || s % 16 === 12));
+});
+
+test("goa rolling bass", async ({ page }) => {
+  await open(page);
+  const { ev } = await ticks(page, "goa", { x: fillX(200), energy: 1 });
+  expect(at(ev, "bass")).toEqual(range(64, s => s % 4 !== 0));
+  expect(at(ev, "kick")).toEqual(range(64, s => s % 4 === 0));
+  const lead = ev.filter(e => e.v === "saw");
+  expect(lead.length).toBeGreaterThan(0);
+  for (const e of lead) expect(PHRYG).toContain(((e.args[1] - 64) % 12 + 12) % 12);
+  for (const e of ev.filter(e => e.v === "bass")) expect(PHRYG).toContain(((e.args[1] - 40) % 12 + 12) % 12);
+});
+
+const NETWORK_VOICES = { techno: ["hat", "clap", "stab"], acid: ["acid"], house: ["stab"], goa: ["saw"] };
+for (const id of Object.keys(NETWORK_VOICES)) {
+  test(`${id} energy extremes stay finite`, async ({ page }) => {
+    await open(page);
+    for (const energy of [0, 1]) {
+      const { ev } = await ticks(page, id, { x: fillX(200, 3), energy });
+      for (const e of ev) for (const a of e.args.flat()) if (typeof a === "number") expect(Number.isFinite(a)).toBe(true);
+      if (energy === 1) expect(ev.some(e => NETWORK_VOICES[id].includes(e.v))).toBe(true);
+    }
+  });
+}
+
+test("every genre plays real audio without errors", async ({ page }) => {
+  const errors = await open(page);
+  await page.click("#tabGenres");
+  for (const id of Object.keys(NETWORK_VOICES)) {
+    await page.click(`[data-genre="${id}"]`);
+    await page.keyboard.down("q"); await page.waitForTimeout(400); await page.keyboard.up("q");
+    await page.waitForTimeout(800);
+  }
+  expect(errors.filter(e => !/fonts\.(googleapis|gstatic)/.test(e))).toEqual([]);
+});

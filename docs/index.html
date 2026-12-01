@@ -523,6 +523,54 @@ sardine
     f.connect(g); g.connect(master);
     const sd = ctx.createGain(); sd.gain.value = 0.3; g.connect(sd); sd.connect(verbSend);
   }
+  // 303-style voice: one saw that keeps running, so slides can glide its pitch
+  let acidV = null;
+  function acid(t, note, accent, slide, cutoff, res, dur) {
+    if (!acidV) {
+      const o = ctx.createOscillator(); o.type = "sawtooth";
+      const f1 = ctx.createBiquadFilter(), f2 = ctx.createBiquadFilter(); f1.type = f2.type = "lowpass";
+      const sh = ctx.createWaveShaper(), curve = new Float32Array(1024);
+      for (let i = 0; i < 1024; i++) curve[i] = Math.tanh((i / 511.5 - 1) * 2.5);
+      sh.curve = curve;
+      const g = ctx.createGain(); g.gain.value = 0.0001;
+      o.connect(f1); f1.connect(f2); f2.connect(sh); sh.connect(g); g.connect(master);
+      o.start();
+      acidV = { o, f1, f2, g };
+    }
+    const { o, f1, f2, g } = acidV, hz = mtof(note), peak = accent ? 0.3 : 0.17;
+    o.frequency.cancelScheduledValues(t);
+    if (slide) o.frequency.setTargetAtTime(hz, t, 0.03); else o.frequency.setValueAtTime(hz, t);
+    for (const [f, q] of [[f1, res], [f2, res * 0.25]]) {
+      f.Q.cancelScheduledValues(t); f.Q.setValueAtTime(q, t);
+      f.frequency.cancelScheduledValues(t);
+      f.frequency.setValueAtTime(Math.min(12000, cutoff * (accent ? 2.2 : 1.6)), t);
+      f.frequency.exponentialRampToValueAtTime(Math.max(80, cutoff * 0.4), t + dur);
+    }
+    g.gain.cancelScheduledValues(t);
+    if (!slide) g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(peak, t + 0.004);
+    g.gain.setTargetAtTime(0.0001, t + dur * 0.8, 0.02);
+  }
+  // bright detuned saw lead with a dotted-eighth echo
+  let echo = null;
+  function saw(t, note, cutoff, res, dur, delaySend) {
+    if (!echo) {
+      const d = ctx.createDelay(2), fb = ctx.createGain(), lp = ctx.createBiquadFilter();
+      fb.gain.value = 0.35; lp.type = "lowpass"; lp.frequency.value = 3500;
+      d.connect(lp); lp.connect(fb); fb.connect(d); lp.connect(master);
+      echo = d;
+    }
+    echo.delayTime.setValueAtTime(0.75 * 60 / P.bpm, t);
+    const f = ctx.createBiquadFilter(); f.type = "lowpass"; f.Q.value = res;
+    f.frequency.setValueAtTime(cutoff, t); f.frequency.exponentialRampToValueAtTime(Math.max(150, cutoff * 0.3), t + dur);
+    const g = ctx.createGain(); env(g, t, 0.003, 0.09, dur);
+    for (const det of [-12, 0, 12]) {
+      const o = ctx.createOscillator(); o.type = "sawtooth"; o.frequency.value = mtof(note); o.detune.value = det;
+      o.connect(f); o.start(t); o.stop(t + dur + 0.05);
+    }
+    f.connect(g); g.connect(master);
+    const sd = ctx.createGain(); sd.gain.value = delaySend; g.connect(sd); sd.connect(echo);
+  }
   const on = { drums: true, lead: true, bass: true };
 
   // ---------- recipes: each one turns network state into notes ----------
@@ -537,11 +585,14 @@ sardine
     openHat: (t, amp) => openHat(t, amp),
     clap: (t, amp) => clap(t, amp),
     stab: (t, notes, cutoff, res, dur) => stab(t, notes, cutoff, res, dur),
+    acid: (t, note, accent, slide, cutoff, res, dur) => acid(t, note, accent, slide, cutoff, res, dur),
+    saw: (t, note, cutoff, res, dur, delaySend) => saw(t, note, cutoff, res, dur, delaySend),
   };
   const MINOR = [0, 2, 3, 5, 7, 8, 10];
   // G: what the active genre listens to. taps maps a label to neuron indexes; energy is 0..1.
   const G = { taps: {}, energy: 0.5 };
-  const tap = lab => x[G.taps[lab][0]];
+  const tap = (lab, i = 0) => { const n = G.taps[lab]; return x[n[((i % n.length) + n.length) % n.length]]; };
+  const PHRYGIAN = [0, 1, 3, 5, 7, 8, 10];
   const recipes = {
     // the open sandbox: the network decides everything
     playground: {
@@ -560,14 +611,15 @@ sardine
     },
 
     // Genre recipes: a fixed backbone, plus the knobs the network turns.
-    // tapSpec: label -> "ring" (a hotwired, rhythmic neuron) or "free" (an ordinary one).
+    // tapSpec: label -> [source, count]. Source is the index of one of the genre's rings
+    // (rhythmic, self-oscillating neurons) or "free" (ordinary neurons, which move more slowly).
     techno: {
       id: "techno", name: "Techno",
       blurb: "Hypnotic and repetitive. The kick never stops, and a very slow network opens and closes the filter over many bars, so you feel the change more than you hear it.",
       fixed: ["Kick on every beat", "Open hi-hat between the beats", "Rumbling bass after each kick"],
       controls: ["How busy the closed hi-hats are (H)", "A slow filter sweep on bass and stabs (F)", "When a chord stab plays, and its chord (S)", "Claps on beats 2 and 4 (P)"],
       bpm: [128, 132, 136], rho: 0.98, leak: 0.08, rings: [["osc", 9]],
-      tapSpec: { H: "ring", S: "ring", P: "ring", F: "free" },
+      tapSpec: { H: [0, 1], S: [0, 1], P: [0, 1], F: ["free", 1] },
       tick(t, s, six, V, G) {
         const E = G.energy;
         const cut = 160 + 2400 * Math.pow((tap("F") + 1) / 2, 2) * (0.5 + E);
@@ -581,6 +633,77 @@ sardine
         if ((s % 16 === 3 || s % 16 === 10) && Math.abs(st) > 0.45 - 0.3 * E) {
           const n = toNote(st, 45, 7, MINOR);
           V.stab(t, [n, n + 3, n + 7], cut * 1.6, 9, six * 1.5);
+        }
+      },
+    },
+
+    acid: {
+      id: "acid", name: "Acid",
+      blurb: "A squelchy 303-style bassline over a 909-style beat. The bassline is read around the network's rings, and one slow neuron turns the filter knob, which is what makes acid sound like acid.",
+      fixed: ["Kick on every beat", "Clap on beats 2 and 4", "Hi-hat between the beats"],
+      controls: ["The bassline's notes, read around a ring (N)", "Which steps play or rest (R)", "Accents: louder, brighter notes (A)", "Slides that glide between notes (S)", "The filter knob: cutoff and resonance (F)"],
+      bpm: [120, 126, 130], rho: 1.0, leak: 0.25, rings: [["osc", 5], ["osc", 7]],
+      tapSpec: { N: [0, 4], R: [1, 4], A: ["free", 2], S: ["free", 1], F: ["free", 1] },
+      tick(t, s, six, V, G) {
+        const E = G.energy;
+        if (s % 4 === 0) V.kick(t, 1);
+        if (s % 8 === 4) V.clap(t, 0.8);
+        if (s % 4 === 2) V.hat(t, 0.8);
+        if (tap("R", s) > 0.2 - 0.6 * E) {
+          const note = toNote(tap("N", s), 33, 10, MINOR);
+          const accent = tap("A", s) > 0.3 - 0.2 * E;
+          const slide = tap("S") > 0.4 - 0.2 * E && tap("R", s - 1) > 0.2 - 0.6 * E;
+          const knob = (tap("F") + 1) / 2;
+          let cutoff = 180 + 2600 * knob * knob * (0.4 + E);
+          if (accent) cutoff *= 1.7;
+          V.acid(t, note, accent, slide, cutoff, 8 + 14 * knob, six * (slide ? 1.05 : 0.6));
+        }
+      },
+    },
+
+    house: {
+      id: "house", name: "House",
+      blurb: "Warm and swung. Drums lock into a steady groove while the network chooses where the chord stabs fall and which chord of the progression plays, so the harmony moves only when the network flips.",
+      fixed: ["Kick on every beat", "Clap on beats 2 and 4", "Open hi-hat between the beats", "Swung shaker on every sixteenth"],
+      controls: ["Which chord plays: a latch that flips and stays (C)", "Where the chord stabs fall (T)", "The stab filter (F)", "Bass octave jumps (B)"],
+      bpm: [118, 122, 126], rho: 0.97, leak: 0.2, rings: [["latch", 3], ["osc", 5]],
+      tapSpec: { C: [0, 1], T: [1, 4], F: ["free", 1], B: ["free", 1] },
+      chords: [[57, 60, 64, 67, 71], [53, 57, 60, 64, 67], [55, 58, 62, 65, 69], [52, 55, 59, 62, 66]],
+      tick(t, s, six, V, G) {
+        const E = G.energy, tt = t + (s % 2 ? 0.16 * six : 0); // 58% swing on the off-sixteenths
+        if (s % 4 === 0) V.kick(t, 1);
+        if (s % 16 === 4 || s % 16 === 12) V.clap(tt, 0.7);
+        if (s % 4 === 2) V.openHat(tt, 0.6);
+        V.hat(tt, s % 2 ? 0.35 : 0.55);
+        const chord = this.chords[Math.min(3, Math.floor((tap("C") + 1) / 2 * 4))];
+        const slot = [3, 6, 10, 14].indexOf(s % 16);
+        if (slot >= 0 && tap("T", slot) > 0.35 - 0.4 * E) {
+          const cut = 500 + 3500 * Math.pow((tap("F") + 1) / 2, 2) * (0.5 + E);
+          V.stab(tt, chord.slice(0, 3 + Math.round(2 * E)), cut, 3, six * 1.8);
+        }
+        if (s % 4 === 2) V.bass(tt, chord[0] - 24 + (tap("B") > 0.2 ? 12 : 0), six * 1.6, 700);
+      },
+    },
+
+    goa: {
+      id: "goa", name: "Goa",
+      blurb: "Fast and psychedelic. A rolling bass fills every gap between the kicks, and the network plays a twisting Phrygian arpeggio, opening the filter as the whole network gets busier: hold keys to build it up.",
+      fixed: ["Kick on every beat", "Rolling bass on the three sixteenths after each kick", "Phrygian scale (the eastern-sounding flat second)"],
+      controls: ["The lead arpeggio's notes, read around a ring (L)", "When the lead plays (G)", "Lead filter (F) and resonance (Q)", "Bass pitch changes (P)", "Build-ups: the lead opens as the whole network gets busier"],
+      bpm: [140, 145, 150], rho: 1.02, leak: 0.4, rings: [["osc", 3], ["osc", 5]],
+      tapSpec: { G: [0, 1], L: [1, 4], F: ["free", 1], Q: ["free", 1], P: ["free", 1] },
+      tick(t, s, six, V, G) {
+        const E = G.energy;
+        if (s % 4 === 0) V.kick(t, 1);
+        else {
+          const shift = tap("P") > 0.5 - 0.3 * E ? toNote(tap("P"), 0, 3, PHRYGIAN) : 0;
+          V.bass(t, 40 + shift, six * 0.8, 500 + 400 * E);
+        }
+        if (s % 2 === 0 && s % 8 !== 0) V.hat(t, 0.5);
+        if (tap("G") > 0.1 - 0.6 * E) {
+          const build = Math.min(1, energy() * 3);
+          const cut = 300 + 5000 * Math.pow((tap("F") + 1) / 2, 2) * (0.3 + 0.7 * build) * (0.5 + E);
+          V.saw(t, toNote(tap("L", s), 64, 12, PHRYGIAN), cut, 2 + 12 * (tap("Q") + 1) / 2, six * 0.9, 0.35);
         }
       },
     },
@@ -688,14 +811,17 @@ sardine
     const r = recipes[id]; genreId = id; active = r;
     P.rho = r.rho; P.leak = r.leak; P.bpm = r.bpm[1];
     unwire();
-    const ringNodes = r.rings.flatMap(([kind, len]) => hotwire(kind, len, false));
-    const used = new Set(); let ri = 0;
+    const rings = r.rings.map(([kind, len]) => hotwire(kind, len, false)), next = rings.map(() => 0);
+    const used = new Set(rings.flat());
     G.taps = {};
-    for (const [lab, src] of Object.entries(r.tapSpec)) {
-      let n;
-      if (src === "ring" && ri < ringNodes.length) n = ringNodes[ri++];
-      else do n = Math.floor(rand() * N); while (used.has(n) || ringNodes.includes(n));
-      used.add(n); G.taps[lab] = [n];
+    for (const [lab, [src, count]] of Object.entries(r.tapSpec)) {
+      G.taps[lab] = [];
+      for (let c = 0; c < count; c++) {
+        let n;
+        if (src !== "free" && next[src] < rings[src].length) n = rings[src][next[src]++]; // if a ring runs out, fall back to a free neuron
+        else { do n = Math.floor(rand() * N); while (used.has(n)); used.add(n); }
+        G.taps[lab].push(n);
+      }
     }
     kick(0.5); step16 = 0;
     renderGenre();
