@@ -455,19 +455,40 @@ sardine
     env(g, t, 0.01, 0.32, dur); o.connect(f); f.connect(g); g.connect(master); o.start(t); o.stop(t + dur + 0.05);
   }
   const on = { drums: true, lead: true, bass: true };
+
+  // ---------- recipes: each one turns network state into notes ----------
+  // A recipe's tick(t, s16, sixteenth, V) is called once per sixteenth note
+  // and plays through the voices object V (real audio here, a recorder in tests).
+  const voices = {
+    kick: (t, amp) => kickDrum(t, amp),
+    snare: (t, amp) => snare(t, amp),
+    hat: (t, amp) => noiseHit(t, amp * 0.35, 7000, 0.05, false),
+    lead: (t, note, bright, room) => lead(t, note, bright, room),
+    bass: (t, note, dur) => bass(t, note, dur),
+  };
+  const recipes = {
+    // the open sandbox: the network decides everything
+    playground: {
+      id: "playground",
+      tick(t, s16, sixteenth, V) {
+        if (on.drums) {
+          const fns = [V.kick, V.snare, V.hat];
+          taps.drums.forEach((node, i) => { const v = x[node]; if (v > P.thr) fns[i](t, Math.min(1, 0.3 + v)); });
+        }
+        const e = energy();
+        if (on.lead && s16 % 2 === 0 && e > 0.02)
+          V.lead(t, toNote(x[taps.lead[0]], 60, 12), 400 + 4000 * Math.abs(x[taps.lead[1] ?? taps.lead[0]]), 0.2 + 0.6 * Math.min(1, e * 2));
+        if (on.bass && s16 % 4 === 0 && Math.abs(x[taps.bass]) > 0.1)
+          V.bass(t, toNote(x[taps.bass], 36, 5), sixteenth * 3.5);
+      },
+    },
+  };
+  let active = recipes.playground;
+
   function schedule() {
     const sixteenth = 60 / P.bpm / 4;
     while (nextTime < ctx.currentTime + 0.1) {
-      const t = nextTime;
-      if (on.drums) {
-        const fns = [kickDrum, snare, (tt, a) => noiseHit(tt, a * 0.35, 7000, 0.05, false)];
-        taps.drums.forEach((node, i) => { const v = x[node]; if (v > P.thr) fns[i](t, Math.min(1, 0.3 + v)); });
-      }
-      const e = energy();
-      if (on.lead && step16 % 2 === 0 && e > 0.02)
-        lead(t, toNote(x[taps.lead[0]], 60, 12), 400 + 4000 * Math.abs(x[taps.lead[1] ?? taps.lead[0]]), 0.2 + 0.6 * Math.min(1, e * 2));
-      if (on.bass && step16 % 4 === 0 && Math.abs(x[taps.bass]) > 0.1)
-        bass(t, toNote(x[taps.bass], 36, 5), sixteenth * 3.5);
+      active.tick(nextTime, step16, sixteenth, voices);
       nextTime += sixteenth; step16++;
     }
   }
@@ -648,6 +669,22 @@ sardine
   onBuild.push(layout, renderRings, () => { hist.length = 0; hCur.fill(0); hPrev.fill(0); sizeEl.value = String(N); });
   build(200);
   requestAnimationFrame(draw);
+
+  // ---------- test hook: read state and run recipes without audio ----------
+  function recorder(events, s16ref) {
+    const rec = name => (...args) => events.push({ v: name, s16: s16ref.s16, args });
+    return new Proxy({}, { get: (_, name) => rec(name) });
+  }
+  window.RK = {
+    recipes, P, loops, on,
+    get active() { return active; }, get x() { return x; }, get N() { return N; }, get taps() { return taps; },
+    setX(arr) { for (let i = 0; i < N; i++) x[i] = arr[i]; },
+    runTicks(n, sixteenth = 60 / P.bpm / 4) {
+      const events = [], ref = { s16: 0 }, V = recorder(events, ref);
+      for (let s = 0; s < n; s++) { ref.s16 = s; active.tick(s * sixteenth, s, sixteenth, V); }
+      return events;
+    },
+  };
 
   // keyboard focus: the page only hears Q..P while it has focus
   const focusHint = document.getElementById("focusHint");
