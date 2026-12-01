@@ -122,9 +122,9 @@ test("resize while genre active", async ({ page }) => {
 test("genre before audio", async ({ page }) => {
   await open(page);
   await page.click("#tabGenres");
-  await page.click('[data-genre="techno"]');
-  await page.click("#genrePlay");
+  await page.click('[data-genre="techno"]'); // picking a genre starts the sound
   await expect(page.locator("#status")).toHaveClass(/on/);
+  await expect(page.locator("#genrePlay")).toHaveText("Stop");
 });
 
 const PHRYG = [0, 1, 3, 5, 7, 8, 10], MINOR7 = [0, 2, 3, 5, 7, 8, 10];
@@ -216,4 +216,116 @@ test("guide lists all genres", async ({ page }) => {
   const text = await page.locator("#how-it-works").innerText();
   for (const name of ["Techno", "Acid", "House", "Goa"]) expect(text).toContain(name);
   await expect(page.locator("#guideGenres li")).toHaveCount(4);
+});
+
+// ---------- three keyboard rows: Q-P drums, A-L lead, Z-M bass ----------
+const ROWS = { drums: "qwertyuiop", lead: "asdfghjkl", bass: "zxcvbnm" };
+
+test("26 keys in three rows", async ({ page }) => {
+  await open(page);
+  await expect(page.locator("#keys .key")).toHaveCount(26);
+  for (const [g, keys] of Object.entries(ROWS)) await expect(page.locator(`#keys [data-row="${g}"] .key`)).toHaveCount(keys.length);
+});
+
+// for every neuron the current sound listens to: keys of its own row reach it, keys of other rows don't
+async function groupWiring(page) {
+  return page.evaluate(ROWS => {
+    const groups = RK.tapGroups(); // { drums: [neurons], lead: [...], bass: [...] }
+    const bad = [];
+    for (const [g, nodes] of Object.entries(groups)) for (const n of nodes)
+      for (const [row, keys] of Object.entries(ROWS)) {
+        const w = [...keys].map(k => RK.inputWeight(k, n));
+        if (row === g && !w.every(v => Math.abs(v) > 0.5)) bad.push(`${g} neuron ${n}: weak from own row`);
+        if (row !== g && !w.every(v => v === 0)) bad.push(`${g} neuron ${n}: reached from ${row} row`);
+      }
+    return { groups, bad };
+  }, ROWS);
+}
+
+test("playground rows reach only their own voice", async ({ page }) => {
+  await open(page);
+  let r = await groupWiring(page);
+  expect(r.groups.drums.length).toBe(3); expect(r.groups.lead.length).toBe(2); expect(r.groups.bass.length).toBe(1);
+  expect(r.bad).toEqual([]);
+  await page.click("#wireBtn"); // hotwiring moves the taps onto ring neurons; inputs must follow
+  r = await groupWiring(page);
+  expect(r.bad).toEqual([]);
+});
+
+for (const id of ["techno", "acid", "house", "goa"]) {
+  test(`${id}: every row has neurons, and rows reach only their own`, async ({ page }) => {
+    await open(page);
+    await page.evaluate(id => RK.applyGenre(id), id);
+    const r = await groupWiring(page);
+    for (const g of Object.keys(ROWS)) expect(r.groups[g].length).toBeGreaterThan(0);
+    expect(r.bad).toEqual([]);
+  });
+}
+
+test("holding Z pushes the bass neuron", async ({ page }) => {
+  await open(page);
+  const b0 = await page.evaluate(() => Math.abs(RK.x[RK.taps.bass]));
+  await page.keyboard.down("z"); await page.waitForTimeout(500);
+  const b1 = await page.evaluate(() => Math.abs(RK.x[RK.taps.bass]));
+  await page.keyboard.up("z");
+  expect(b0).toBeLessThan(0.05);
+  expect(b1).toBeGreaterThan(0.5);
+});
+
+test("genre rings never share neurons", async ({ page }) => {
+  await open(page);
+  await page.evaluate(() => { const el = document.getElementById("size"); el.value = "50"; el.dispatchEvent(new Event("change")); });
+  for (let i = 0; i < 20; i++) {
+    const nodes = await page.evaluate(() => { RK.applyGenre("acid"); return RK.loops.flatMap(l => l.nodes); });
+    expect(new Set(nodes).size).toBe(nodes.length);
+  }
+});
+
+test("reservoir size is adjustable from Genres", async ({ page }) => {
+  await open(page);
+  await page.click("#tabGenres");
+  await page.click('[data-genre="goa"]');
+  await page.selectOption("#size", "100");
+  const r = await page.evaluate(() => ({ N: RK.N, id: RK.active.id, nodes: Object.values(RK.G.taps).flat() }));
+  expect(r).toMatchObject({ N: 100, id: "goa" });
+  for (const n of r.nodes) expect(n).toBeLessThan(100);
+  await page.click("#tabPlayground"); // network was rebuilt: Playground still gets its own settings back
+  expect(await page.evaluate(() => [RK.P.leak, RK.P.bpm, RK.P.rho])).toEqual([0.3, 120, 0.95]);
+});
+
+test("Play button shows Stop once a key starts the sound", async ({ page }) => {
+  await open(page);
+  await page.click("#tabGenres");
+  await expect(page.locator("#genrePlay")).toHaveText("Play");
+  await page.keyboard.down("q"); await page.keyboard.up("q");
+  await expect(page.locator("#genrePlay")).toHaveText("Stop");
+  await page.click("#genrePlay");
+  await expect(page.locator("#genrePlay")).toHaveText("Play");
+  await expect(page.locator("#status")).toContainText("Paused");
+});
+
+test("demo keeps a genre's rings", async ({ page }) => {
+  await open(page);
+  await page.click("#tabGenres");
+  await page.click('[data-genre="acid"]');
+  const before = await page.evaluate(() => RK.loops.map(l => l.nodes.join()));
+  await page.click("#demoBtn");
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => [RK.active.id, RK.loops.map(l => l.nodes.join())])).toEqual(["acid", before]);
+});
+
+test("acid slides only out of a note that played", async ({ page }) => {
+  await open(page);
+  // the gate neurons flip between steps: closed while step s-1 is played, open by the time step s is read.
+  // A slide must follow what actually played, not what the gate reads now.
+  const ev = await page.evaluate(() => {
+    RK.applyGenre("acid"); RK.G.energy = 0.5;
+    const x = new Array(RK.N).fill(0); x[RK.G.taps.S[0]] = 0.95;
+    return RK.runTicks(16, 0.125, s => {
+      const open = s % 2 === 1; // odd steps: gate open; even steps: gate closed (rest)
+      RK.G.taps.R.forEach(n => { x[n] = open ? 0.9 : -0.9; }); RK.setX(x);
+    }).filter(e => e.v === "acid");
+  });
+  expect(ev.length).toBeGreaterThan(0);
+  for (const e of ev) expect(e.args[3]).toBe(false);
 });

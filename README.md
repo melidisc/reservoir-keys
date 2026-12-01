@@ -2,11 +2,11 @@
 
 **Play a recurrent neural network like an instrument.**
 
-Ten keys push signal into an echo state network. Its neurons ripple across a water surface, and their activations play drums, a lead and a bass. Wire neurons into loops and the network keeps playing on its own.
+Three rows of keys push signal into an echo state network: **Q to P** into the drum neurons, **A to L** into the lead, **Z to M** into the bass. Its neurons ripple across a water surface, and their activations play drums, a lead and a bass. Wire neurons into loops and the network keeps playing on its own.
 
 ### [▶ Play it in your browser](https://melidisc.github.io/reservoir-keys/)
 
-No install, no sign-up. Click the page once, then hold the keys **Q** to **P**.
+No install, no sign-up. Click the page once, then hold keys in any of the three rows.
 
 [![Reservoir Keys: neurons rippling on a water surface, with hotwired rings and the control panel](docs/screenshot.png)](https://melidisc.github.io/reservoir-keys/)
 
@@ -14,7 +14,7 @@ No install, no sign-up. Click the page once, then hold the keys **Q** to **P**.
 
 ## What you can do
 
-- **Play** ten input channels with the keyboard (Q to P), the mouse or touch.
+- **Play** 26 input channels in three rows with the keyboard, the mouse or touch: Q–P push the drum neurons, A–L the lead, Z–M the bass.
 - **Watch** every neuron on a simulated water surface. Ripples spread whenever a neuron's activation changes, and connections light up while signal flows through them.
 - **Hotwire** random neurons into rings: oscillators that cycle forever like an LFO, or latches that switch on and stay on.
 - **Shape the dynamics** live: reservoir size (50 to 800 neurons), spectral radius, leak rate, drum threshold, tempo and scale.
@@ -33,7 +33,8 @@ x ← (1 − a)·x + a·tanh(ρ·W·x + W_in·u + noise)
 | Symbol | Meaning |
 |---|---|
 | `x` | activation of every neuron, between −1 and 1 |
-| `u` | input from the ten keys, with a fast attack and slow release |
+| `u` | input from the 26 keys, with a fast attack and slow release |
+| `W_in` | input weights: each keyboard row is wired strongly to its group's neurons (drums, lead or bass) and gently to a few neighbours |
 | `W` | sparse random weights (10% connected), scaled to spectral radius 1 |
 | `ρ` | spectral radius. Below 1 echoes fade, near 1 they ring, above 1 the network turns chaotic |
 | `a` | leak rate. Low values give slow swells, high values fast jitter |
@@ -71,7 +72,7 @@ The **Genres** tab plays the same network as Techno, Acid, House or Goa. A genre
 | House | 122 | which chord plays (a latch), where stabs fall, stab filter, bass octave |
 | Goa | 145 | the Phrygian lead arpeggio and its filter, bass pitch, build-ups |
 
-The keys still push the network, so you steer the groove. **Energy** sets how freely the network may act. The next step is to learn these recipes instead of writing them, by training the network's output layer on example basslines.
+Each genre gives every keyboard row something to steer (the panel lists it per row), so you can push only the drums, only the lead or only the bass. **Energy** sets how freely the network may act. The next step is to learn these recipes instead of writing them, by training the network's output layer on example basslines.
 
 ## Things to try
 
@@ -103,7 +104,7 @@ sardine
 
 ```python
 exec(open("esn_live.py").read())   # start the network and the voices
-# press F8 to arm the Q..P keys, then play
+# press F8 to arm the Q..P keys, then play (the Python version still uses one row of ten keys)
 hotwire()                          # two oscillator rings
 hotwire(1, length=9)               # a slower ring, about 2 Hz
 hotwire(1, kind="latch")           # a ring that stays on
