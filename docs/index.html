@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="description" content="Play an echo state network like an instrument: ten keys, rippling neurons, hotwired loops.">
+<meta name="description" content="Play an echo state network like an instrument: three rows of keys, rippling neurons, hotwired loops, genre presets.">
 <title>Reservoir Keys</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
 <style>
-/* Layout: an instrument panel — reservoir scope on the left, knobs on the right, a row of ten keys underneath */
+/* Layout: an instrument panel — reservoir scope on the left, knobs on the right, three rows of keys underneath */
 :root {
   --bg: #eceef3;
   --panel: #f8f9fb;
@@ -82,12 +82,30 @@ select { width: 100%; padding: 7px 8px; border-radius: 8px; border: 1px solid va
 .chip { font-size: 0.7rem; padding: 1px 7px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); flex-shrink: 0; white-space: nowrap; align-self: start; }
 .chip.osc { color: var(--pos); border-color: var(--pos); }
 .chip.latch { color: var(--neg); border-color: var(--neg); }
+.tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--line); padding-bottom: 10px; }
+.tab { border: 1px solid var(--line); background: var(--bg); color: var(--muted); border-radius: 8px; padding: 6px 14px; font-weight: 600; cursor: pointer; }
+.tab:hover { border-color: var(--accent); color: var(--ink); }
+.tab[aria-selected="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tabpanel { display: grid; gap: 12px; align-content: start; min-width: 0; }
+.tabpanel[hidden] { display: none; }
+.genres { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+@media (max-width: 420px) { .genres { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.gbtn { border: 1px solid var(--line); background: var(--bg); color: var(--ink); border-radius: 8px; padding: 10px 6px; font-weight: 600; cursor: pointer; font-family: var(--font-display); font-size: 1rem; }
+.gbtn:hover { border-color: var(--accent); }
+.gbtn[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.gbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.glist { margin: 4px 0 0; padding-left: 1.1em; display: grid; gap: 2px; font-size: 0.84rem; }
+.blurb { margin: 0; }
 hr { border: 0; border-top: 1px solid var(--line); margin: 2px 0; width: 100%; }
-.keys { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 8px; }
-@media (max-width: 560px) { .keys { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+.keys { display: grid; gap: 6px; }
+.keyrow { display: grid; grid-template-columns: 58px repeat(10, minmax(0, 1fr)); gap: 6px; }
+.rowlabel { display: flex; align-items: center; font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); font-weight: 600; }
+@media (max-width: 560px) { .keyrow { grid-template-columns: 40px repeat(10, minmax(0, 1fr)); gap: 3px; } .key b { font-size: 1rem; } }
+select.inline { width: auto; padding: 3px 6px; }
 .key {
   position: relative; border: 1px solid var(--line); border-bottom-width: 4px; background: var(--key); color: var(--ink);
-  border-radius: 10px; height: 92px; cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none;
+  border-radius: 10px; height: 62px; cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; overflow: hidden;
   transition: transform 60ms, background 60ms;
 }
@@ -122,7 +140,7 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 2px 0; width: 100%; }
   <header>
     <div>
       <h1>Reservoir Keys</h1>
-      <p class="sub">Ten keys push signal into an echo state network of up to 800 neurons. Its node activations play drums, a lead and a bass. Wire nodes into rings and they keep playing on their own.</p>
+      <p class="sub">Three rows of keys push signal into an echo state network of up to 800 neurons: Q to P into the drum neurons, A to L into the lead, Z to M into the bass. Wire neurons into rings and they keep playing on their own, or pick a genre.</p>
     </div>
     <div class="actions">
       <span class="status" id="status"><span class="dot"></span>Sound off</span>
@@ -133,31 +151,35 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 2px 0; width: 100%; }
 
   <div class="main">
     <section class="panel" aria-label="Reservoir">
-      <div class="row"><span class="label" id="resLabel">Reservoir · 200 neurons</span><span class="mono" id="energy">energy 0.000</span></div>
+      <div class="row">
+        <label class="label" for="size" title="Changing size builds a new random network and removes all rings. Small networks are simple and repetitive; large ones have richer, longer echoes.">Reservoir
+          <select id="size" class="inline">
+            <option value="50">50 neurons</option>
+            <option value="100">100 neurons</option>
+            <option value="200" selected>200 neurons</option>
+            <option value="400">400 neurons</option>
+            <option value="800">800 neurons</option>
+          </select></label>
+        <span class="mono" id="energy">energy 0.000</span>
+      </div>
       <canvas id="pond" aria-label="Reservoir neurons on a water surface; ripples spread when a neuron's activation changes"></canvas>
       <div class="legend">
         <span><span class="sw" style="background:var(--pos)"></span>positive</span>
         <span><span class="sw" style="background:var(--neg)"></span>negative</span>
         <span><span class="sw" style="border:2px solid var(--ink)"></span>wired into a ring</span>
         <span>ripples = change in activation</span>
-        <span>D · L · B = node feeding drums, lead, bass</span>
+        <span>letters = neurons the current sound is listening to</span>
       </div>
       <div class="row"><span class="label">Last 4 seconds</span><span class="legend"><span><span class="sw" style="background:var(--pos)"></span>mean |activation|</span><span><span class="sw" style="background:var(--neg)"></span>first ring node</span></span></div>
       <canvas id="trace" aria-label="Energy over time"></canvas>
     </section>
 
     <section class="panel" aria-label="Controls">
-      <div class="ctl">
-        <label class="label" for="size">Reservoir size</label>
-        <select id="size">
-          <option value="50">50 neurons</option>
-          <option value="100">100 neurons</option>
-          <option value="200" selected>200 neurons</option>
-          <option value="400">400 neurons</option>
-          <option value="800">800 neurons</option>
-        </select>
-        <p class="hint">Changing size builds a new random network and removes all rings. Small networks are simple and repetitive; large ones have richer, longer echoes.</p>
+      <div class="tabs" role="tablist" aria-label="Mode">
+        <button class="tab" role="tab" id="tabPlayground" aria-controls="ctlPlayground" aria-selected="true">Playground</button>
+        <button class="tab" role="tab" id="tabGenres" aria-controls="ctlGenres" aria-selected="false">Genres</button>
       </div>
+      <div class="tabpanel" role="tabpanel" id="ctlPlayground" aria-labelledby="tabPlayground">
       <div class="ctl">
         <div class="row"><label class="label" for="rho">Spectral radius <span style="text-transform:none">ρ</span></label><span class="mono" id="rhoV"></span></div>
         <input type="range" id="rho" min="0.5" max="1.3" step="0.01" value="0.95">
@@ -218,11 +240,36 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 2px 0; width: 100%; }
         <button class="btn" id="unwireBtn">Unwire all</button>
       </div>
       <ul class="rings" id="rings"><li class="hint">No rings yet. Echoes fade about two seconds after you let go.</li></ul>
+      </div>
+      <div class="tabpanel" role="tabpanel" id="ctlGenres" aria-labelledby="tabGenres" hidden>
+        <div class="ctl"><span class="label">Genre</span><div class="genres" id="genreBtns"></div></div>
+        <p class="blurb" id="genreBlurb"></p>
+        <div class="split">
+          <div><span class="label">Always plays</span><ul class="glist" id="genreFixed"></ul></div>
+          <div><span class="label">The network controls</span><ul class="glist" id="genreControls"></ul></div>
+        </div>
+        <div class="split">
+          <div class="ctl">
+            <div class="row"><label class="label" for="gBpm">Tempo</label><span class="mono" id="gBpmV"></span></div>
+            <input type="range" id="gBpm" min="120" max="150" step="1" value="132">
+          </div>
+          <div class="ctl">
+            <div class="row"><label class="label" for="gEnergy">Energy</label><span class="mono" id="gEnergyV"></span></div>
+            <input type="range" id="gEnergy" min="0" max="1" step="0.01" value="0.5">
+          </div>
+        </div>
+        <p class="hint">Energy sets how freely the network may act: higher means busier patterns, wider filters and more notes.</p>
+        <div class="btnrow">
+          <button class="btn primary" id="genrePlay">Play</button>
+          <button class="btn" id="genreKick">Kick network</button>
+        </div>
+        <p class="hint">Each keyboard row pushes one group: Q to P the drum neurons, A to L the lead, Z to M the bass. Different keys in a row push the same neurons in different directions.</p>
+      </div>
     </section>
   </div>
 
   <section class="panel" aria-label="Keys">
-    <div class="row"><span class="label">Input keys · hold with mouse, touch or keyboard Q to P</span><span class="hint" id="focusHint">Click anywhere on the page once so it receives your key presses</span></div>
+    <div class="row"><span class="label">Input keys · hold with mouse, touch or keyboard</span><span class="hint" id="focusHint">Click anywhere on the page once so it receives your key presses</span></div>
     <div class="keys" id="keys"></div>
   </section>
   <section class="panel guide" id="how-it-works" aria-labelledby="guideTitle">
@@ -236,11 +283,11 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 2px 0; width: 100%; }
         <h3>The network</h3>
         <p>Between 50 and 800 neurons (200 by default, set with <b>Reservoir size</b>), each connected to about 10% of the others with random weights, scaled so the spectral radius is about 1 before ρ is applied. Every 10 ms (100 Hz) each neuron updates:</p>
         <div class="eq">x ← (1 − a)·x + a·tanh(ρ·W·x + W<sub>in</sub>·u + noise)</div>
-        <p><b>x</b> is the activation of every neuron, between −1 and 1. <b>u</b> is the input from the ten keys. <b>a</b> is the leak rate and <b>ρ</b> the spectral radius, both on the sliders.</p>
+        <p><b>x</b> is the activation of every neuron, between −1 and 1. <b>u</b> is the input from the 26 keys. <b>a</b> is the leak rate and <b>ρ</b> the spectral radius, both on the sliders.</p>
       </div>
       <div>
         <h3>The keys</h3>
-        <p>Q to P are ten input channels. Each one is wired to every neuron through its own random weight, so each key nudges the network in a different direction. Holding a key ramps its input up quickly; letting go fades it out slowly. The blue bar inside a key shows its current input level.</p>
+        <p>Each of the 26 keys is an input channel. The three rows are wired to three groups of neurons: <b>Q to P</b> to the neurons that play the drums, <b>A to L</b> to the lead, <b>Z to M</b> to the bass. A key pushes its group's neurons hard, and a few neighbouring neurons gently, each through its own random weight, so two keys in the same row push the same part in different directions. The echo then spreads through the network to everything else. Holding a key ramps its input up quickly; letting go fades it out slowly. The blue bar inside a key shows its current input level.</p>
         <p>The page only hears your keyboard after you have clicked on it once.</p>
       </div>
       <div>
@@ -284,6 +331,18 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 2px 0; width: 100%; }
         </dl>
       </div>
       <div>
+        <h3>Genres</h3>
+        <p>The <b>Genres</b> tab plays the same network in a style. A genre's character lives mostly in its rhythm, its sound and what changes over time, not in its notes. So each genre is a recipe with four parts:</p>
+        <dl>
+          <dt>Backbone</dt><dd>Patterns that always play, like a kick on every beat. In the Playground the network decides even that.</dd>
+          <dt>Sound</dt><dd>The genre's voices: a 303-style bass for Acid, chord stabs for House, a saw lead with echo for Goa.</dd>
+          <dt>Network controls</dt><dd>The knobs the network turns. The letters on the water show which neurons they are.</dd>
+          <dt>Network settings</dt><dd>ρ, leak rate and rings chosen so the network changes at the genre's pace.</dd>
+        </dl>
+        <ul id="guideGenres"></ul>
+        <p>Next step: instead of writing these recipes by hand, learn them by training the network's output on example basslines. That is how echo state networks are normally used.</p>
+      </div>
+      <div>
         <h3>Things to try</h3>
         <ol>
           <li>Tap one key, then hold another, and listen to how differently each echo decays.</li>
@@ -291,6 +350,7 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 2px 0; width: 100%; }
           <li>Hotwire a 9-node oscillator, then a 3-node one, and hear two rhythms interlock.</li>
           <li>Hotwire a latch, then drop the leak rate to 0.1 for slow, held drones.</li>
           <li>Press <b>Play demo</b> to hear echoes first, then two oscillator rings taking over.</li>
+          <li>Open <b>Genres</b>, pick Acid, and hold a key: the bassline's notes and filter follow the network as you push it.</li>
         </ol>
       </div>
       <div>
@@ -315,11 +375,16 @@ sardine
   const randn = () => { let u = 0, v = 0; while (u === 0) u = rand(); v = rand(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
 
   // ---------- echo state network (same design as esn_core.py) ----------
-  const K = 10, KEYS = "qwertyuiop", DENSITY = 0.1, GAIN = 3.0;
+  const DENSITY = 0.1, GAIN = 3.0;
+  // three keyboard rows, each wired to one group of neurons
+  const ROWS = { drums: "qwertyuiop", lead: "asdfghjkl", bass: "zxcvbnm" };
+  const KEYS = ROWS.drums + ROWS.lead + ROWS.bass, K = KEYS.length;
+  const KEY_GROUP = [...KEYS].map(c => Object.keys(ROWS).find(g => ROWS[g].includes(c)));
+  const TAP_W = 3, POOL_W = 1; // input strength into a group's own neurons, and into its neighbours
   const P = { rho: 0.95, leak: 0.3, noise: 1e-3, thr: 0.25, bpm: 120, scale: [0, 3, 5, 7, 10] };
   const u = new Float32Array(K), held = new Float32Array(K);
   const loops = [];
-  let N, Wb, hot, Win, x, xn, taps;
+  let N, Wb, hot, Win, x, xn, taps, pools;
   // sparse rows (CSR) of W = ρ·Wb + hot, so large reservoirs stay fast
   let rowPtr, colIdx, vals;
   const onBuild = [];
@@ -330,11 +395,14 @@ sardine
     const scale = 1 / Math.sqrt(N * DENSITY); // circular law: spectral radius ≈ 1
     for (let i = 0; i < N * N; i++) if (rand() < DENSITY) Wb[i] = randn() * scale;
     Win = new Float32Array(N * K);
-    for (let i = 0; i < N * K; i++) Win[i] = rand() * 2 - 1;
     x = new Float32Array(N); xn = new Float32Array(N);
     loops.length = 0;
-    taps = { drums: pickNodes(3), lead: pickNodes(2), bass: pickNodes(1)[0] };
+    taps = freshTaps();
+    // each group also has a few neighbour neurons that hear its row, so a push echoes outward
+    const nb = Math.max(3, Math.round(N * 0.06)), pool = pickNodes(3 * nb);
+    pools = { drums: pool.slice(0, nb), lead: pool.slice(nb, 2 * nb), bass: pool.slice(2 * nb) };
     rebuild();
+    wireInputs();
     onBuild.forEach(f => f());
   }
 
@@ -365,19 +433,43 @@ sardine
   }
   const energy = () => { let s = 0; for (let i = 0; i < N; i++) s += Math.abs(x[i]); return s / N; };
 
-  function pickNodes(n) { const s = new Set(); while (s.size < Math.min(n, N)) s.add(Math.floor(rand() * N)); return [...s]; }
+  function pickNodes(n, avoid = new Set()) {
+    const s = new Set(); while (s.size < Math.min(n, N - avoid.size)) { const i = Math.floor(rand() * N); if (!avoid.has(i)) s.add(i); } return [...s];
+  }
+  function freshTaps() { const n = pickNodes(6); return { drums: n.slice(0, 3), lead: n.slice(3, 5), bass: n[5] }; }
+  // which neurons each group plays from: the Playground's D, L, B taps, or the active genre's labels
+  function tapGroups() {
+    const g = { drums: [], lead: [], bass: [] };
+    if (active && active.tapSpec) { for (const [lab, spec] of Object.entries(active.tapSpec)) g[spec[2]].push(...(G.taps[lab] || [])); }
+    else { g.drums.push(...taps.drums); g.lead.push(...taps.lead); g.bass.push(taps.bass); }
+    return g;
+  }
+  // wire each key to its row's group: strong into the group's neurons, gentle into its neighbours
+  function wireInputs() {
+    Win.fill(0);
+    const groups = tapGroups(), tapped = new Set(Object.values(groups).flat());
+    for (let k = 0; k < K; k++) {
+      const g = KEY_GROUP[k];
+      for (const n of groups[g]) Win[n * K + k] = TAP_W * (rand() < 0.5 ? -1 : 1) * (0.7 + 0.3 * rand());
+      for (const n of pools[g]) if (!tapped.has(n)) Win[n * K + k] = POOL_W * (rand() * 2 - 1);
+    }
+  }
 
-  function hotwire(kind, len) {
-    const nodes = pickNodes(len);
+  function hotwire(kind, len, retap = true, avoid) {
+    const nodes = pickNodes(len, avoid);
     for (let q = 0; q < len; q++) { const a = nodes[q], b = nodes[(q + 1) % len]; hot[b * N + a] += GAIN; }
     if (kind === "osc") hot[nodes[0] * N + nodes[len - 1]] *= -1;
     loops.push({ kind, nodes });
     rebuild();
+    if (!retap) { renderRings(); return nodes; }
     const all = loops.flatMap(l => l.nodes);
     taps.drums = all.slice(0, 3); while (taps.drums.length < 3) taps.drums.push(pickNodes(1)[0]);
-    taps.lead = all.length >= 5 ? all.slice(3, 5) : all.slice(0, 2);
+    if (all.length >= 5) taps.lead = all.slice(3, 5); // short rings keep the lead where it was, so groups never share a neuron
+    else taps.lead = taps.lead.filter(n => !taps.drums.includes(n)).concat(pickNodes(2, new Set([...taps.drums, taps.bass]))).slice(0, 2);
+    wireInputs();
     kick(0.5);
     renderRings();
+    return nodes;
   }
   function unwire() { hot.fill(0); loops.length = 0; rebuild(); renderRings(); }
   function kick(amt = 1) { for (let i = 0; i < N; i++) x[i] += amt * randn(); }
@@ -400,13 +492,13 @@ sardine
   let ctx = null, master, verbSend, nextTime = 0, step16 = 0, noiseBuf;
   const statusEl = document.getElementById("status"), audioBtn = document.getElementById("audioBtn");
   const mtof = m => 440 * Math.pow(2, (m - 69) / 12);
-  function toNote(v, root, span) {
-    const sc = P.scale; const t = Math.min(0.999, Math.max(0, (v + 1) / 2));
+  function toNote(v, root, span, sc = P.scale) {
+    const t = Math.min(0.999, Math.max(0, (v + 1) / 2));
     const deg = Math.floor(t * span);
     return root + 12 * Math.floor(deg / sc.length) + sc[deg % sc.length];
   }
   function startAudio() {
-    if (ctx) { if (ctx.state === "suspended") ctx.resume(); return; }
+    if (ctx) { if (ctx.state === "suspended") ctx.resume(); syncPlay(); return; }
     ctx = new (window.AudioContext || window.webkitAudioContext)();
     const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4;
     master = ctx.createGain(); master.gain.value = 0.8; master.connect(comp); comp.connect(ctx.destination);
@@ -418,7 +510,13 @@ sardine
     const nd = noiseBuf.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
     nextTime = ctx.currentTime + 0.05;
     setInterval(schedule, 25);
-    statusEl.classList.add("on"); statusEl.lastChild.textContent = "Sound on"; audioBtn.textContent = "Sound on"; audioBtn.disabled = true;
+    audioBtn.textContent = "Sound on"; audioBtn.disabled = true;
+    syncPlay();
+  }
+  // keep the status pill and the Genres Play button in step with the sound
+  function syncPlay() {
+    if (ctx) { statusEl.classList.toggle("on", !muted); statusEl.lastChild.textContent = muted ? "Paused" : "Sound on"; }
+    const btn = document.getElementById("genrePlay"); if (btn) btn.textContent = ctx && !muted ? "Stop" : "Play";
   }
   function env(g, t, a, peak, d) { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); }
   function kickDrum(t, amp) {
@@ -448,26 +546,249 @@ sardine
     f.connect(g); g.connect(master);
     const s = ctx.createGain(); s.gain.value = room; g.connect(s); s.connect(verbSend);
   }
-  function bass(t, note, dur) {
+  function bass(t, note, dur, cutoff = 900) {
     const o = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain();
     o.type = "sawtooth"; o.frequency.value = mtof(note);
-    f.type = "lowpass"; f.frequency.setValueAtTime(900, t); f.frequency.exponentialRampToValueAtTime(180, t + dur); f.Q.value = 6;
+    f.type = "lowpass"; f.frequency.setValueAtTime(cutoff, t); f.frequency.exponentialRampToValueAtTime(180, t + dur); f.Q.value = 6;
     env(g, t, 0.01, 0.32, dur); o.connect(f); f.connect(g); g.connect(master); o.start(t); o.stop(t + dur + 0.05);
   }
+  function openHat(t, amp) { noiseHit(t, amp * 0.3, 6500, 0.22, false); }
+  function clap(t, amp) {
+    const a = Math.max(0.001, amp * 0.6);
+    const s = ctx.createBufferSource(); s.buffer = noiseBuf;
+    const f = ctx.createBiquadFilter(); f.type = "bandpass"; f.frequency.value = 1500; f.Q.value = 1.2;
+    const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t);
+    for (const d of [0, 0.012, 0.024]) { g.gain.setValueAtTime(a, t + d); g.gain.exponentialRampToValueAtTime(a * 0.1, t + d + 0.01); }
+    g.gain.setValueAtTime(a, t + 0.036); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
+    s.connect(f); f.connect(g); g.connect(master); g.connect(verbSend);
+    s.start(t, Math.random() * 0.5); s.stop(t + 0.3);
+  }
+  function stab(t, notes, cutoff, res, dur) {
+    const f = ctx.createBiquadFilter(); f.type = "lowpass"; f.Q.value = res;
+    f.frequency.setValueAtTime(cutoff, t); f.frequency.exponentialRampToValueAtTime(Math.max(120, cutoff * 0.35), t + dur);
+    const g = ctx.createGain(); env(g, t, 0.004, 0.11, dur);
+    for (const n of notes) for (const det of [-8, 8]) {
+      const o = ctx.createOscillator(); o.type = "sawtooth"; o.frequency.value = mtof(n); o.detune.value = det;
+      o.connect(f); o.start(t); o.stop(t + dur + 0.05);
+    }
+    f.connect(g); g.connect(master);
+    const sd = ctx.createGain(); sd.gain.value = 0.3; g.connect(sd); sd.connect(verbSend);
+  }
+  // short pitched percussion (rim / conga-like)
+  function perc(t, amp, hz) {
+    const o = ctx.createOscillator(), g = ctx.createGain(); o.type = "triangle";
+    o.frequency.setValueAtTime(hz * 1.5, t); o.frequency.exponentialRampToValueAtTime(hz, t + 0.02);
+    env(g, t, 0.001, Math.max(0.001, amp * 0.5), 0.09); o.connect(g); g.connect(master); o.start(t); o.stop(t + 0.15);
+    const s2 = ctx.createGain(); s2.gain.value = 0.2; g.connect(s2); s2.connect(verbSend);
+  }
+  // 303-style voice: one saw that keeps running, so slides can glide its pitch
+  let acidV = null;
+  function acid(t, note, accent, slide, cutoff, res, dur) {
+    if (!acidV) {
+      const o = ctx.createOscillator(); o.type = "sawtooth";
+      const f1 = ctx.createBiquadFilter(), f2 = ctx.createBiquadFilter(); f1.type = f2.type = "lowpass";
+      const sh = ctx.createWaveShaper(), curve = new Float32Array(1024);
+      for (let i = 0; i < 1024; i++) curve[i] = Math.tanh((i / 511.5 - 1) * 2.5);
+      sh.curve = curve;
+      const g = ctx.createGain(); g.gain.value = 0.0001;
+      o.connect(f1); f1.connect(f2); f2.connect(sh); sh.connect(g); g.connect(master);
+      o.start();
+      acidV = { o, f1, f2, g };
+    }
+    const { o, f1, f2, g } = acidV, hz = mtof(note), peak = accent ? 0.3 : 0.17;
+    // hold each value where it is at t (instead of snapping back to an older value), then move on from there
+    const hold = (prm) => prm.cancelAndHoldAtTime ? prm.cancelAndHoldAtTime(t) : prm.cancelScheduledValues(t);
+    hold(o.frequency);
+    if (slide) o.frequency.setTargetAtTime(hz, t, 0.03); else o.frequency.setValueAtTime(hz, t);
+    for (const [f, q] of [[f1, res], [f2, res * 0.25]]) {
+      hold(f.Q); f.Q.setValueAtTime(q, t);
+      hold(f.frequency);
+      f.frequency.setValueAtTime(Math.min(12000, cutoff * (accent ? 2.2 : 1.6)), t);
+      f.frequency.setTargetAtTime(Math.max(80, cutoff * 0.4), t, dur / 3); // filter envelope: the squelch
+    }
+    hold(g.gain);
+    if (!slide) g.gain.linearRampToValueAtTime(0.0001, t + 0.002); // short fade instead of a click
+    g.gain.linearRampToValueAtTime(peak, t + 0.006);
+    g.gain.setTargetAtTime(0.0001, t + dur * 0.8, 0.02);
+  }
+  // bright detuned saw lead with a dotted-eighth echo
+  let echo = null;
+  function saw(t, note, cutoff, res, dur, delaySend) {
+    if (!echo) {
+      const d = ctx.createDelay(2), fb = ctx.createGain(), lp = ctx.createBiquadFilter();
+      fb.gain.value = 0.35; lp.type = "lowpass"; lp.frequency.value = 3500;
+      d.connect(lp); lp.connect(fb); fb.connect(d); lp.connect(master);
+      echo = d;
+    }
+    echo.delayTime.setTargetAtTime(0.75 * 60 / P.bpm, t, 0.05);
+    const f = ctx.createBiquadFilter(); f.type = "lowpass"; f.Q.value = res;
+    f.frequency.setValueAtTime(cutoff, t); f.frequency.exponentialRampToValueAtTime(Math.max(150, cutoff * 0.3), t + dur);
+    const g = ctx.createGain(); env(g, t, 0.003, 0.09, dur);
+    for (const det of [-12, 0, 12]) {
+      const o = ctx.createOscillator(); o.type = "sawtooth"; o.frequency.value = mtof(note); o.detune.value = det;
+      o.connect(f); o.start(t); o.stop(t + dur + 0.05);
+    }
+    f.connect(g); g.connect(master);
+    const sd = ctx.createGain(); sd.gain.value = delaySend; g.connect(sd); sd.connect(echo);
+  }
   const on = { drums: true, lead: true, bass: true };
+
+  // ---------- recipes: each one turns network state into notes ----------
+  // A recipe's tick(t, s16, sixteenth, V) is called once per sixteenth note
+  // and plays through the voices object V (real audio here, a recorder in tests).
+  const voices = {
+    kick: (t, amp) => kickDrum(t, amp),
+    snare: (t, amp) => snare(t, amp),
+    hat: (t, amp) => noiseHit(t, amp * 0.35, 7000, 0.05, false),
+    lead: (t, note, bright, room) => lead(t, note, bright, room),
+    bass: (t, note, dur, cutoff) => bass(t, note, dur, cutoff),
+    openHat: (t, amp) => openHat(t, amp),
+    clap: (t, amp) => clap(t, amp),
+    stab: (t, notes, cutoff, res, dur) => stab(t, notes, cutoff, res, dur),
+    acid: (t, note, accent, slide, cutoff, res, dur) => acid(t, note, accent, slide, cutoff, res, dur),
+    saw: (t, note, cutoff, res, dur, delaySend) => saw(t, note, cutoff, res, dur, delaySend),
+    perc: (t, amp, hz) => perc(t, amp, hz),
+  };
+  const MINOR = [0, 2, 3, 5, 7, 8, 10];
+  // G: what the active genre listens to. taps maps a label to neuron indexes; energy is 0..1.
+  const G = { taps: {}, energy: 0.5 };
+  const tap = (lab, i = 0) => { const n = G.taps[lab]; return x[n[((i % n.length) + n.length) % n.length]]; };
+  const PHRYGIAN = [0, 1, 3, 5, 7, 8, 10];
+  const recipes = {
+    // the open sandbox: the network decides everything
+    playground: {
+      id: "playground",
+      tick(t, s16, sixteenth, V) {
+        if (on.drums) {
+          const fns = [V.kick, V.snare, V.hat];
+          taps.drums.forEach((node, i) => { const v = x[node]; if (v > P.thr) fns[i](t, Math.min(1, 0.3 + v)); });
+        }
+        const e = energy();
+        if (on.lead && s16 % 2 === 0 && e > 0.02)
+          V.lead(t, toNote(x[taps.lead[0]], 60, 12), 400 + 4000 * Math.abs(x[taps.lead[1] ?? taps.lead[0]]), 0.2 + 0.6 * Math.min(1, e * 2));
+        if (on.bass && s16 % 4 === 0 && Math.abs(x[taps.bass]) > 0.1)
+          V.bass(t, toNote(x[taps.bass], 36, 5), sixteenth * 3.5);
+      },
+    },
+
+    // Genre recipes: a fixed backbone, plus the knobs the network turns.
+    // tapSpec: label -> [source, count, row]. Source is the index of one of the genre's rings
+    // (rhythmic, self-oscillating neurons) or "free" (ordinary neurons, which move more slowly).
+    // Row is the keyboard row whose keys push those neurons: drums (Q-P), lead (A-L), bass (Z-M).
+    techno: {
+      id: "techno", name: "Techno",
+      blurb: "Hypnotic and repetitive. The kick never stops, and a very slow network opens and closes the filter over many bars, so you feel the change more than you hear it.",
+      fixed: ["Kick on every beat", "Open hi-hat between the beats", "Rumbling bass after each kick"],
+      controls: { drums: ["closed hi-hat density (H)", "claps on beats 2 and 4 (P)"], lead: ["when a chord stab plays, and its chord (S)"], bass: ["a slow filter sweep on bass and stabs (F)", "bass octave jumps (B)"] },
+      bpm: [128, 132, 136], rho: 0.98, leak: 0.08, rings: [["osc", 9]],
+      // the ring only keeps the network slowly moving; every control is an ordinary neuron, so the keys can steer it
+      tapSpec: { H: ["free", 1, "drums"], P: ["free", 1, "drums"], S: ["free", 1, "lead"], F: ["free", 1, "bass"], B: ["free", 1, "bass"] },
+      tick(t, s, six, V, G) {
+        const E = G.energy;
+        const cut = 160 + 2400 * Math.pow((tap("F") + 1) / 2, 2) * (0.5 + E);
+        if (s % 4 === 0) V.kick(t, 1);
+        if (s % 4 === 2) V.openHat(t, 0.7);
+        if (s % 4 === 2) V.bass(t, 33, six * 0.9, Math.min(cut, 1400));
+        if (s % 4 === 3) V.bass(t, 33 + (tap("B") > 0.5 - 0.3 * E ? 12 : 0), six * 0.9, Math.min(cut, 1400));
+        const h = tap("H") - (s % 2 ? 0.15 : 0);
+        if (h > 0.35 - 0.3 * E) V.hat(t, Math.min(1, 0.4 + 0.5 * h));
+        if (s % 8 === 4 && tap("P") > 0.3 - 0.25 * E) V.clap(t, 0.8);
+        const st = tap("S");
+        if ((s % 16 === 3 || s % 16 === 10) && Math.abs(st) > 0.45 - 0.3 * E) {
+          const n = toNote(st, 45, 7, MINOR);
+          V.stab(t, [n, n + 3, n + 7], cut * 1.6, 9, six * 1.5);
+        }
+      },
+    },
+
+    acid: {
+      id: "acid", name: "Acid",
+      blurb: "A squelchy 303-style bassline over a 909-style beat. The line is read around the network's rings, and one slow neuron turns the filter knob, which is what makes acid sound like acid.",
+      fixed: ["Kick on every beat", "Clap on beats 2 and 4", "Hi-hat between the beats"],
+      controls: { drums: ["which steps of the line play or rest (R)", "extra hi-hats and open hats (H)"], lead: ["the line's notes, read around a ring (N)", "slides that glide between notes (S)"], bass: ["the filter knob: cutoff and resonance (F)", "accents: louder, brighter notes (A)"] },
+      bpm: [120, 126, 130], rho: 1.0, leak: 0.25, rings: [["osc", 5], ["osc", 7]],
+      tapSpec: { R: [1, 4, "drums"], H: ["free", 1, "drums"], N: [0, 4, "lead"], S: ["free", 1, "lead"], F: ["free", 1, "bass"], A: ["free", 2, "bass"] },
+      last: -9, // the last step that played, so slides only grow out of a sounding note
+      tick(t, s, six, V, G) {
+        const E = G.energy;
+        if (s % 4 === 0) V.kick(t, 1);
+        if (s % 8 === 4) V.clap(t, 0.8);
+        if (s % 4 === 2) V.hat(t, 0.8);
+        const h = tap("H");
+        if (s % 2 && h > 0.3 - 0.3 * E) V.hat(t, 0.45);
+        if (s % 8 === 6 && h < -0.3 + 0.3 * E) V.openHat(t, 0.6);
+        if (tap("R", s) > 0.2 - 0.6 * E) {
+          const note = toNote(tap("N", s), 33, 10, MINOR);
+          const accent = tap("A", s) > 0.3 - 0.2 * E;
+          const slide = tap("S") > 0.4 - 0.2 * E && this.last === s - 1;
+          const knob = (tap("F") + 1) / 2;
+          let cutoff = 180 + 2600 * knob * knob * (0.4 + E);
+          if (accent) cutoff *= 1.7;
+          V.acid(t, note, accent, slide, cutoff, 8 + 14 * knob, six * (slide ? 1.05 : 0.6));
+          this.last = s;
+        }
+      },
+    },
+
+    house: {
+      id: "house", name: "House",
+      blurb: "Warm and swung. Drums lock into a steady groove while the network chooses where the chord stabs fall and which chord of the progression plays.",
+      fixed: ["Kick on every beat", "Clap on beats 2 and 4", "Open hi-hat between the beats", "Swung shaker on every sixteenth"],
+      controls: { drums: ["percussion fills (P)"], lead: ["where the chord stabs fall (T)", "which chord of four plays (C)", "the stab filter (F)"], bass: ["bass octave jumps and brightness (B)"] },
+      bpm: [118, 122, 126], rho: 0.97, leak: 0.2, rings: [["osc", 7], ["osc", 5]],
+      tapSpec: { P: ["free", 1, "drums"], T: [1, 4, "lead"], C: ["free", 1, "lead"], F: ["free", 1, "lead"], B: ["free", 1, "bass"] },
+      chords: [[57, 60, 64, 67, 71], [53, 57, 60, 64, 67], [55, 58, 62, 65, 69], [52, 55, 59, 62, 66]],
+      tick(t, s, six, V, G) {
+        const E = G.energy, tt = t + (s % 2 ? 0.16 * six : 0); // 58% swing on the off-sixteenths
+        if (s % 4 === 0) V.kick(t, 1);
+        if (s % 16 === 4 || s % 16 === 12) V.clap(tt, 0.7);
+        if (s % 4 === 2) V.openHat(tt, 0.6);
+        V.hat(tt, s % 2 ? 0.35 : 0.55);
+        const p = tap("P");
+        if ((s % 8 === 3 || s % 8 === 7) && Math.abs(p) > 0.35 - 0.3 * E) V.perc(tt, 0.7, p > 0 ? 520 : 340);
+        const chord = this.chords[Math.min(3, Math.floor((tap("C") + 1) / 2 * 4))];
+        const slot = [3, 6, 10, 14].indexOf(s % 16);
+        if (slot >= 0 && tap("T", slot) > 0.35 - 0.4 * E) {
+          const cut = 500 + 3500 * Math.pow((tap("F") + 1) / 2, 2) * (0.5 + E);
+          V.stab(tt, chord.slice(0, 3 + Math.round(2 * E)), cut, 3, six * 1.8);
+        }
+        const b = tap("B");
+        if (s % 4 === 2) V.bass(tt, chord[0] - 24 + (b > 0.2 ? 12 : 0), six * 1.6, 500 + 700 * Math.abs(b));
+      },
+    },
+
+    goa: {
+      id: "goa", name: "Goa",
+      blurb: "Fast and psychedelic. A rolling bass fills every gap between the kicks, and the network plays a twisting Phrygian arpeggio, opening the filter as the whole network gets busier: hold keys to build it up.",
+      fixed: ["Kick on every beat", "Rolling bass on the three sixteenths after each kick", "Hi-hat between the beats", "Phrygian scale (the eastern-sounding flat second)"],
+      controls: { drums: ["extra hi-hats and open hats (H)"], lead: ["the arpeggio's notes, read around a ring (L)", "when the lead plays (G)", "lead filter (F) and resonance (Q)", "build-ups: the lead opens as the whole network gets busier"], bass: ["bass pitch changes and brightness (P)"] },
+      bpm: [140, 145, 150], rho: 1.02, leak: 0.4, rings: [["osc", 3], ["osc", 5]],
+      tapSpec: { H: ["free", 1, "drums"], G: [0, 1, "lead"], L: [1, 4, "lead"], F: ["free", 1, "lead"], Q: ["free", 1, "lead"], P: ["free", 1, "bass"] },
+      tick(t, s, six, V, G) {
+        const E = G.energy;
+        if (s % 4 === 0) V.kick(t, 1);
+        else {
+          const p = tap("P"), shift = p > 0.5 - 0.3 * E ? toNote(p, 0, 3, PHRYGIAN) : 0;
+          V.bass(t, 40 + shift, six * 0.8, 450 + 400 * E + 500 * Math.abs(p));
+        }
+        if (s % 4 === 2) V.hat(t, 0.5);
+        const h = tap("H");
+        if (s % 2 && h > 0.3 - 0.3 * E) V.hat(t, 0.35);
+        if (s % 8 === 6 && h < -0.3 + 0.3 * E) V.openHat(t, 0.5);
+        if (tap("G") > 0.1 - 0.6 * E) {
+          const build = Math.min(1, energy() * 3);
+          const cut = 300 + 5000 * Math.pow((tap("F") + 1) / 2, 2) * (0.3 + 0.7 * build) * (0.5 + E);
+          V.saw(t, toNote(tap("L", s), 64, 12, PHRYGIAN), cut, 2 + 12 * (tap("Q") + 1) / 2, six * 0.9, 0.35);
+        }
+      },
+    },
+  };
+  let active = recipes.playground, muted = false;
+
   function schedule() {
     const sixteenth = 60 / P.bpm / 4;
     while (nextTime < ctx.currentTime + 0.1) {
-      const t = nextTime;
-      if (on.drums) {
-        const fns = [kickDrum, snare, (tt, a) => noiseHit(tt, a * 0.35, 7000, 0.05, false)];
-        taps.drums.forEach((node, i) => { const v = x[node]; if (v > P.thr) fns[i](t, Math.min(1, 0.3 + v)); });
-      }
-      const e = energy();
-      if (on.lead && step16 % 2 === 0 && e > 0.02)
-        lead(t, toNote(x[taps.lead[0]], 60, 12), 400 + 4000 * Math.abs(x[taps.lead[1] ?? taps.lead[0]]), 0.2 + 0.6 * Math.min(1, e * 2));
-      if (on.bass && step16 % 4 === 0 && Math.abs(x[taps.bass]) > 0.1)
-        bass(t, toNote(x[taps.bass], 36, 5), sixteenth * 3.5);
+      if (!muted) active.tick(nextTime, step16, sixteenth, voices, G);
       nextTime += sixteenth; step16++;
     }
   }
@@ -475,15 +796,21 @@ sardine
 
   // ---------- keys ----------
   const keysEl = document.getElementById("keys"), keyBtns = [];
-  [...KEYS].forEach((c, k) => {
-    const b = document.createElement("button");
-    b.className = "key"; b.type = "button"; b.setAttribute("aria-pressed", "false"); b.setAttribute("aria-label", "Input " + (k + 1) + ", key " + c.toUpperCase());
-    b.innerHTML = `<div class="lvl"></div><b>${c.toUpperCase()}</b><span>in ${k + 1}</span>`;
-    const down = e => { e.preventDefault(); startAudio(); press(k, true); try { b.setPointerCapture(e.pointerId); } catch (_) {} };
-    const up = () => press(k, false);
-    b.addEventListener("pointerdown", down); b.addEventListener("pointerup", up); b.addEventListener("pointercancel", up); b.addEventListener("lostpointercapture", up);
-    keysEl.appendChild(b); keyBtns.push(b);
-  });
+  const ROW_NAMES = { drums: "Drums", lead: "Lead", bass: "Bass" };
+  for (const [g, chars] of Object.entries(ROWS)) {
+    const row = document.createElement("div"); row.className = "keyrow"; row.dataset.row = g;
+    row.innerHTML = `<span class="rowlabel">${ROW_NAMES[g]}</span>`;
+    for (const c of chars) {
+      const k = KEYS.indexOf(c), b = document.createElement("button");
+      b.className = "key"; b.type = "button"; b.setAttribute("aria-pressed", "false"); b.setAttribute("aria-label", ROW_NAMES[g] + " input, key " + c.toUpperCase());
+      b.innerHTML = `<div class="lvl"></div><b>${c.toUpperCase()}</b>`;
+      const down = e => { e.preventDefault(); startAudio(); press(k, true); try { b.setPointerCapture(e.pointerId); } catch (_) {} };
+      const up = () => press(k, false);
+      b.addEventListener("pointerdown", down); b.addEventListener("pointerup", up); b.addEventListener("pointercancel", up); b.addEventListener("lostpointercapture", up);
+      row.appendChild(b); keyBtns[k] = b;
+    }
+    keysEl.appendChild(row);
+  }
   function press(k, v) { held[k] = v ? 1 : 0; keyBtns[k].setAttribute("aria-pressed", v ? "true" : "false"); }
   window.addEventListener("keydown", e => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -503,9 +830,8 @@ sardine
   bind("leak", "leak", v => v.toFixed(2));
   bind("thr", "thr", v => v.toFixed(2));
   bind("bpm", "bpm", v => v.toFixed(0) + " bpm");
-  const sizeEl = document.getElementById("size"), resLabel = document.getElementById("resLabel");
+  const sizeEl = document.getElementById("size");
   sizeEl.addEventListener("change", () => { build(parseInt(sizeEl.value, 10)); });
-  onBuild.push(() => { resLabel.textContent = "Reservoir · " + N + " neurons"; });
   const scaleEl = document.getElementById("scale");
   scaleEl.addEventListener("change", () => { P.scale = scaleEl.value.split(",").map(Number); });
   for (const [id, key] of [["vDrums", "drums"], ["vLead", "lead"], ["vBass", "bass"]]) {
@@ -523,18 +849,107 @@ sardine
       `<li><span class="chip ${l.kind}">${l.kind === "osc" ? "oscillator" : "latch"}</span><span class="mono">ring ${i + 1}: ${l.nodes.join(" → ")} → ${l.nodes[0]}</span></li>`).join("");
   }
 
+  // ---------- tabs: Playground keeps its own settings while you visit Genres ----------
+  const tabEls = { playground: document.getElementById("tabPlayground"), genres: document.getElementById("tabGenres") };
+  const panelEls = { playground: document.getElementById("ctlPlayground"), genres: document.getElementById("ctlGenres") };
+  let tab = "playground", saved = null;
+  function setInput(id, v) { const el = document.getElementById(id); el.value = String(v); el.dispatchEvent(new Event("input")); }
+  function savePlayground() {
+    saved = { N, rho: P.rho, leak: P.leak, bpm: P.bpm, thr: P.thr, hot: hot.slice(),
+      loops: loops.map(l => ({ kind: l.kind, nodes: [...l.nodes] })),
+      taps: { drums: [...taps.drums], lead: [...taps.lead], bass: taps.bass } };
+  }
+  function restorePlayground() {
+    active = recipes.playground; muted = false;
+    if (saved) { setInput("rho", saved.rho); setInput("leak", saved.leak); setInput("bpm", saved.bpm); setInput("thr", saved.thr); }
+    if (saved && saved.N === N) { hot.set(saved.hot); loops.length = 0; loops.push(...saved.loops); taps = saved.taps; rebuild(); renderRings(); }
+    else { unwire(); taps = freshTaps(); } // the network was rebuilt meanwhile: keep the settings, start without rings
+    wireInputs(); syncPlay();
+  }
+  function setTab(name) {
+    if (name === tab) return;
+    stopDemo();
+    if (name === "genres") savePlayground(); else restorePlayground();
+    tab = name;
+    if (name === "genres") applyGenre(genreId);
+    for (const k of Object.keys(tabEls)) { tabEls[k].setAttribute("aria-selected", String(k === name)); panelEls[k].hidden = k !== name; }
+  }
+  tabEls.playground.addEventListener("click", () => setTab("playground"));
+  tabEls.genres.addEventListener("click", () => setTab("genres"));
+
+  // ---------- genres ----------
+  const genreIds = Object.keys(recipes).filter(k => recipes[k].tapSpec);
+  let genreId = genreIds[0];
+  const gEls = { btns: document.getElementById("genreBtns"), blurb: document.getElementById("genreBlurb"), fixed: document.getElementById("genreFixed"),
+    controls: document.getElementById("genreControls"), bpm: document.getElementById("gBpm"), bpmV: document.getElementById("gBpmV"),
+    energy: document.getElementById("gEnergy"), energyV: document.getElementById("gEnergyV"), play: document.getElementById("genrePlay") };
+  gEls.btns.innerHTML = genreIds.map(id => `<button class="gbtn" type="button" data-genre="${id}" aria-pressed="false">${recipes[id].name}</button>`).join("");
+  gEls.btns.addEventListener("click", e => {
+    const b = e.target.closest("[data-genre]"); if (!b) return;
+    muted = false; startAudio(); applyGenre(b.dataset.genre);
+  });
+  const ROW_RANGE = { drums: "Q–P drums:", lead: "A–L lead:", bass: "Z–M bass:" };
+  document.getElementById("guideGenres").innerHTML = genreIds.map(id =>
+    `<li><b>${recipes[id].name}</b> (${recipes[id].bpm[1]} bpm): the network controls ${Object.entries(recipes[id].controls).map(([g, list]) => g + " (" + ROW_RANGE[g].slice(0, 3) + "): " + list.map(c => c.replace(/ \([A-Z]\)/g, "")).join(", ")).join("; ")}.</li>`).join("");
+  function applyGenre(id) {
+    const r = recipes[id]; genreId = id; active = r;
+    P.rho = r.rho; P.leak = r.leak; P.bpm = r.bpm[1];
+    unwire();
+    const taken = new Set();
+    const rings = r.rings.map(([kind, len]) => { const nodes = hotwire(kind, len, false, taken); nodes.forEach(n => taken.add(n)); return nodes; });
+    const next = rings.map(() => 0), used = new Set(taken);
+    G.taps = {};
+    for (const [lab, [src, count]] of Object.entries(r.tapSpec)) {
+      G.taps[lab] = [];
+      for (let c = 0; c < count; c++) {
+        let n;
+        if (src !== "free" && next[src] < rings[src].length) n = rings[src][next[src]++]; // if a ring runs out, fall back to a free neuron
+        else { do n = Math.floor(rand() * N); while (used.has(n)); used.add(n); }
+        G.taps[lab].push(n);
+      }
+    }
+    r.last = -9;
+    wireInputs();
+    kick(0.5); step16 = 0;
+    renderGenre();
+  }
+  function renderGenre() {
+    const r = recipes[genreId];
+    for (const b of gEls.btns.children) b.setAttribute("aria-pressed", String(b.dataset.genre === genreId));
+    gEls.blurb.textContent = r.blurb;
+    gEls.fixed.innerHTML = r.fixed.map(t => `<li>${t}</li>`).join("");
+    gEls.controls.innerHTML = Object.entries(r.controls).map(([g, list]) => `<li><b>${ROW_RANGE[g]}</b> ${list.join("; ")}</li>`).join("");
+    gEls.bpm.min = r.bpm[0]; gEls.bpm.max = r.bpm[2]; gEls.bpm.value = P.bpm; gEls.bpmV.textContent = P.bpm + " bpm";
+    syncPlay();
+  }
+  gEls.bpm.addEventListener("input", () => { P.bpm = parseFloat(gEls.bpm.value); gEls.bpmV.textContent = P.bpm + " bpm"; });
+  const updEnergy = () => { G.energy = parseFloat(gEls.energy.value); gEls.energyV.textContent = G.energy.toFixed(2); };
+  gEls.energy.addEventListener("input", updEnergy); updEnergy();
+  gEls.play.addEventListener("click", () => {
+    if (!ctx || muted) { muted = false; startAudio(); } else muted = true;
+    syncPlay();
+  });
+  document.getElementById("genreKick").addEventListener("click", () => { startAudio(); kick(1); });
+
   // ---------- demo ----------
   const demoBtn = document.getElementById("demoBtn"); let demoTimers = [];
+  function stopDemo() {
+    if (!demoTimers.length) return;
+    demoTimers.forEach(clearTimeout); demoTimers = [];
+    for (let k = 0; k < K; k++) press(k, false);
+    demoBtn.textContent = "Play demo";
+  }
   demoBtn.addEventListener("click", () => {
-    startAudio(); demoTimers.forEach(clearTimeout); demoTimers = []; unwire();
-    const script = [[0.3, 0.8, "q"], [1.3, 1.8, "t"], [2.3, 3.3, "p"], [3.8, 4.1, "w"], [4.3, 4.6, "w"], [5.8, 6.8, "y"]];
+    startAudio(); stopDemo();
+    // a few presses across all three rows; in the Playground, rings then take over
+    const script = [[0.3, 0.8, "q"], [1.3, 1.8, "a"], [2.3, 3.3, "z"], [3.8, 4.1, "w"], [4.3, 4.6, "s"], [5.8, 6.8, "m"]];
     for (const [a, b, c] of script) {
       const k = KEYS.indexOf(c);
       demoTimers.push(setTimeout(() => press(k, true), a * 1000), setTimeout(() => press(k, false), b * 1000));
     }
-    demoTimers.push(setTimeout(() => hotwire("osc", 5), 9500), setTimeout(() => hotwire("osc", 7), 13500));
+    if (tab === "playground") { unwire(); demoTimers.push(setTimeout(() => hotwire("osc", 5), 9500), setTimeout(() => hotwire("osc", 7), 13500)); }
     demoBtn.textContent = "Demo playing…";
-    demoTimers.push(setTimeout(() => { demoBtn.textContent = "Play demo"; }, 15000));
+    demoTimers.push(setTimeout(() => { demoTimers = []; demoBtn.textContent = "Play demo"; }, 15000));
   });
 
   // ---------- drawing: neurons floating on a water surface ----------
@@ -618,7 +1033,9 @@ sardine
     g.setLineDash([]);
     // neurons
     const ringSet = new Set(loops.flatMap(l => l.nodes));
-    const tapLabel = new Map(); taps.drums.forEach(n => tapLabel.set(n, "D")); taps.lead.forEach(n => tapLabel.set(n, "L")); tapLabel.set(taps.bass, "B");
+    const tapLabel = new Map();
+    if (active.tapSpec) for (const [lab, nodes] of Object.entries(G.taps)) nodes.forEach(n => tapLabel.set(n, lab));
+    else { taps.drums.forEach(n => tapLabel.set(n, "D")); taps.lead.forEach(n => tapLabel.set(n, "L")); tapLabel.set(taps.bass, "B"); }
     const r0 = Math.max(1.6, PW / 260 * Math.sqrt(200 / N));
     g.font = `600 ${Math.round(r0 * 2.6)}px "IBM Plex Mono", monospace`; g.textAlign = "left"; g.textBaseline = "middle";
     for (let i = 0; i < N; i++) {
@@ -646,12 +1063,30 @@ sardine
     requestAnimationFrame(draw);
   }
   onBuild.push(layout, renderRings, () => { hist.length = 0; hCur.fill(0); hPrev.fill(0); sizeEl.value = String(N); });
+  onBuild.push(() => { if (active && active.tapSpec) applyGenre(active.id); });
   build(200);
   requestAnimationFrame(draw);
 
-  // keyboard focus: the page only hears Q..P while it has focus
+  // ---------- test hook: read state and run recipes without audio ----------
+  function recorder(events, s16ref) {
+    const rec = name => (...args) => events.push({ v: name, s16: s16ref.s16, args });
+    return new Proxy({}, { get: (_, name) => rec(name) });
+  }
+  window.RK = {
+    recipes, P, loops, on, setTab, applyGenre, G, tapGroups,
+    inputWeight(key, n) { return Win[n * K + KEYS.indexOf(key)]; },
+    get active() { return active; }, get x() { return x; }, get N() { return N; }, get taps() { return taps; },
+    setX(arr) { for (let i = 0; i < N; i++) x[i] = arr[i]; },
+    runTicks(n, sixteenth = 60 / P.bpm / 4, beforeStep) {
+      const events = [], ref = { s16: 0 }, V = recorder(events, ref);
+      for (let s = 0; s < n; s++) { ref.s16 = s; if (beforeStep) beforeStep(s); active.tick(s * sixteenth, s, sixteenth, V, G); }
+      return events;
+    },
+  };
+
+  // keyboard focus: the page only hears the keys while it has focus
   const focusHint = document.getElementById("focusHint");
-  const showFocus = () => { focusHint.textContent = document.hasFocus() ? "Keyboard ready: hold Q to P" : "Click anywhere on the page once so it receives your key presses"; };
+  const showFocus = () => { focusHint.textContent = document.hasFocus() ? "Keyboard ready: Q–P drums · A–L lead · Z–M bass" : "Click anywhere on the page once so it receives your key presses"; };
   window.addEventListener("focus", showFocus); window.addEventListener("blur", showFocus);
   document.addEventListener("pointerdown", () => { window.focus(); setTimeout(showFocus, 0); });
   try { window.focus(); } catch (_) {}
