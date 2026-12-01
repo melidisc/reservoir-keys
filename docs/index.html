@@ -889,6 +889,7 @@ sardine
     tab = name;
     if (name === "genres") applyGenre(genreId);
     for (const k of Object.keys(tabEls)) { tabEls[k].setAttribute("aria-selected", String(k === name)); panelEls[k].hidden = k !== name; }
+    history.replaceState(null, "", name === "playground" ? "#playground" : location.pathname + location.search); // #playground links straight to it
   }
   tabEls.playground.addEventListener("click", () => setTab("playground"));
   tabEls.genres.addEventListener("click", () => setTab("genres"));
@@ -1081,6 +1082,8 @@ sardine
   onBuild.push(() => { if (active && active.tapSpec) applyGenre(active.id); });
   build(200);
   requestAnimationFrame(draw);
+  // the page opens on Genres (silent until you click or press a key); #playground opens the Playground
+  if (location.hash !== "#playground") setTab("genres");
 
   // ---------- test hook: read state and run recipes without audio ----------
   function recorder(events, s16ref) {

@@ -10,11 +10,12 @@ function toNote(v, root, span, sc = MINOR_PENTA) {
   return root + 12 * Math.floor(deg / sc.length) + sc[deg % sc.length];
 }
 
-async function open(page) {
+// most tests start from the Playground (#playground); the page itself opens on Genres
+async function open(page, hash = "#playground") {
   const errors = [];
   page.on("pageerror", e => errors.push(String(e)));
   page.on("console", m => { if (m.type() === "error") errors.push(m.text()); });
-  await page.goto(PAGE);
+  await page.goto(PAGE + hash);
   await page.waitForFunction(() => window.RK, null, { timeout: 5000 });
   return errors;
 }
@@ -405,4 +406,21 @@ test("acid plays without cancelAndHoldAtTime (Firefox path)", async ({ page }) =
   await page.evaluate(() => { RK.G.taps.R.forEach(n => { RK.x[n] = 0.9; }); });
   await page.waitForTimeout(1500);
   expect(errors.filter(e => !/fonts\.(googleapis|gstatic)/.test(e))).toEqual([]);
+});
+
+test("page opens on the Genres tab, silent until you play", async ({ page }) => {
+  await open(page, "");
+  await expect(page.locator("#ctlGenres")).toBeVisible();
+  await expect(page.locator("#tabGenres")).toHaveAttribute("aria-selected", "true");
+  expect(await page.evaluate(() => RK.active.id)).toBe("techno");
+  await expect(page.locator("#status")).not.toHaveClass(/on/);
+  await page.click("#tabPlayground"); // Playground still has its own defaults
+  expect(await page.evaluate(() => [RK.active.id, RK.P.rho, RK.P.leak, RK.P.bpm])).toEqual(["playground", 0.95, 0.3, 120]);
+  expect(page.url()).toMatch(/#playground$/);
+});
+
+test("#playground opens the Playground", async ({ page }) => {
+  await open(page, "#playground");
+  await expect(page.locator("#ctlPlayground")).toBeVisible();
+  expect(await page.evaluate(() => RK.active.id)).toBe("playground");
 });

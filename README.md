@@ -6,7 +6,7 @@ Three rows of keys push signal into an echo state network: **Q to P** into the d
 
 ### [▶ Play it in your browser](https://melidisc.github.io/reservoir-keys/)
 
-No install, no sign-up. Click the page once, then hold keys in any of the three rows.
+No install, no sign-up. It opens on the **Genres** tab: pick Techno, Acid, House or Goa, then hold keys in any of the three rows. The open sandbox is the **Playground** tab ([direct link](https://melidisc.github.io/reservoir-keys/#playground)).
 
 [![Reservoir Keys: neurons rippling on a water surface, with hotwired rings and the control panel](docs/screenshot.png)](https://melidisc.github.io/reservoir-keys/)
 
