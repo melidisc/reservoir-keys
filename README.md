@@ -53,6 +53,26 @@ A sequencer reads the network on a sixteenth-note grid:
 
 The voices then follow the ring's neurons, which turns the network from an echo chamber into a self-playing groove.
 
+## Genres
+
+The **Genres** tab plays the same network as Techno, Acid, House or Goa. A genre's character is mostly in its rhythm, its sound and what changes over time, not in its notes, so each genre is a recipe with four parts:
+
+| Part | What it is | Example (Acid) |
+|---|---|---|
+| Backbone | patterns that always play | kick on every beat, clap on 2 and 4 |
+| Sound | the genre's voices | a 303-style saw through a resonant filter, with accents and slides |
+| Network controls | the knobs the network turns | the bassline's notes read around a ring; one slow neuron turns the filter knob |
+| Network settings | ρ, leak rate and rings | leak 0.25, two oscillator rings |
+
+| Genre | Tempo | What the network controls |
+|---|---|---|
+| Techno | 132 | hi-hat density, a slow filter sweep, chord stabs, claps |
+| Acid | 126 | the 303 line: notes, rests, accents, slides, filter knob |
+| House | 122 | which chord plays (a latch), where stabs fall, stab filter, bass octave |
+| Goa | 145 | the Phrygian lead arpeggio and its filter, bass pitch, build-ups |
+
+The keys still push the network, so you steer the groove. **Energy** sets how freely the network may act. The next step is to learn these recipes instead of writing them, by training the network's output layer on example basslines.
+
 ## Things to try
 
 1. Tap one key, then hold another, and listen to how differently each echo decays.
@@ -107,6 +127,8 @@ Edit any `@swim` function in `esn_live.py` and run it again to change the music 
 | `esn_live.py` | connects the network to Sardine voices |
 | `esn_offline.py` | renders a demo WAV without Sardine |
 | `starter.py` | basic Sardine patterns |
+| `tests/` | browser tests for the page (Playwright on installed Chrome: `cd tests && npm i && npx playwright test`) |
+| `specs/` | design notes |
 | `esn_demo.wav` | example output of `esn_offline.py` |
 
 To run the browser version locally, open `docs/index.html` in any modern browser.

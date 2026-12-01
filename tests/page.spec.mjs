@@ -210,3 +210,10 @@ test("every genre plays real audio without errors", async ({ page }) => {
   }
   expect(errors.filter(e => !/fonts\.(googleapis|gstatic)/.test(e))).toEqual([]);
 });
+
+test("guide lists all genres", async ({ page }) => {
+  await open(page);
+  const text = await page.locator("#how-it-works").innerText();
+  for (const name of ["Techno", "Acid", "House", "Goa"]) expect(text).toContain(name);
+  await expect(page.locator("#guideGenres li")).toHaveCount(4);
+});

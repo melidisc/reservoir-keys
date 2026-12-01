@@ -329,6 +329,18 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 2px 0; width: 100%; }
         </dl>
       </div>
       <div>
+        <h3>Genres</h3>
+        <p>The <b>Genres</b> tab plays the same network in a style. A genre's character lives mostly in its rhythm, its sound and what changes over time, not in its notes. So each genre is a recipe with four parts:</p>
+        <dl>
+          <dt>Backbone</dt><dd>Patterns that always play, like a kick on every beat. In the Playground the network decides even that.</dd>
+          <dt>Sound</dt><dd>The genre's voices: a 303-style bass for Acid, chord stabs for House, a saw lead with echo for Goa.</dd>
+          <dt>Network controls</dt><dd>The knobs the network turns. The letters on the water show which neurons they are.</dd>
+          <dt>Network settings</dt><dd>ρ, leak rate and rings chosen so the network changes at the genre's pace.</dd>
+        </dl>
+        <ul id="guideGenres"></ul>
+        <p>Next step: instead of writing these recipes by hand, learn them by training the network's output on example basslines. That is how echo state networks are normally used.</p>
+      </div>
+      <div>
         <h3>Things to try</h3>
         <ol>
           <li>Tap one key, then hold another, and listen to how differently each echo decays.</li>
@@ -336,6 +348,7 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 2px 0; width: 100%; }
           <li>Hotwire a 9-node oscillator, then a 3-node one, and hear two rhythms interlock.</li>
           <li>Hotwire a latch, then drop the leak rate to 0.1 for slow, held drones.</li>
           <li>Press <b>Play demo</b> to hear echoes first, then two oscillator rings taking over.</li>
+          <li>Open <b>Genres</b>, pick Acid, and hold a key: the bassline's notes and filter follow the network as you push it.</li>
         </ol>
       </div>
       <div>
@@ -807,6 +820,8 @@ sardine
     const b = e.target.closest("[data-genre]"); if (!b) return;
     startAudio(); muted = false; applyGenre(b.dataset.genre);
   });
+  document.getElementById("guideGenres").innerHTML = genreIds.map(id =>
+    `<li><b>${recipes[id].name}</b> (${recipes[id].bpm[1]} bpm): the network controls ${recipes[id].controls.map(c => c.replace(/ \([A-Z]\)/g, "").replace(/^./, ch => ch.toLowerCase())).join("; ")}.</li>`).join("");
   function applyGenre(id) {
     const r = recipes[id]; genreId = id; active = r;
     P.rho = r.rho; P.leak = r.leak; P.bpm = r.bpm[1];
